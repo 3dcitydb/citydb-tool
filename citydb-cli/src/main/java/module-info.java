@@ -44,6 +44,7 @@ module org.citydb.cli {
     exports org.citydb.cli.schema.list;
     exports org.citydb.cli.visExporter;
     exports org.citydb.cli.visExporter.i3s;
+    exports org.citydb.cli.visExporter.tiles3d;
     exports org.citydb.cli.visExporter.options;
     exports org.citydb.cli.logging;
     exports org.citydb.cli.util;
@@ -70,6 +71,7 @@ module org.citydb.cli {
     opens org.citydb.cli.index.status to info.picocli;
     opens org.citydb.cli.visExporter to info.picocli;
     opens org.citydb.cli.visExporter.i3s to info.picocli;
+    opens org.citydb.cli.visExporter.tiles3d to info.picocli;
     opens org.citydb.cli.visExporter.options to info.picocli;
     opens org.citydb.cli.info to info.picocli;
     opens org.citydb.cli.schema to info.picocli;
