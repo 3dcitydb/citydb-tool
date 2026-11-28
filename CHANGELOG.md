@@ -72,6 +72,8 @@
 - Fixed log messages being lost when the JVM shuts down, for example on `Ctrl+C`, because log4j was stopped before
   running commands had finished logging.
 - Fixed non-portable SQL being generated for sorting, CQL2 index access, and the CQL2 modulo operator.
+- Fixed string values in logged SQL statements not being escaped, so statements containing single quotes could not
+  be copied and run.
 
 ## [1.4.1] - 2026-10-26
 

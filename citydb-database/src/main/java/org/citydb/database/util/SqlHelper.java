@@ -13,6 +13,7 @@ import org.citydb.sqlbuilder.SqlBuilder;
 import org.citydb.sqlbuilder.common.SqlObject;
 import org.citydb.sqlbuilder.function.Function;
 import org.citydb.sqlbuilder.literal.Placeholder;
+import org.citydb.sqlbuilder.literal.StringLiteral;
 import org.citydb.sqlbuilder.query.Select;
 import org.citydb.sqlbuilder.schema.Table;
 import org.citydb.sqlbuilder.schema.WildcardColumn;
@@ -129,7 +130,7 @@ public abstract class SqlHelper {
             Object value = placeholder.getValue().orElse(null);
             return switch (value) {
                 case Boolean booleanValue -> booleanValue ? "1" : "0";
-                case String string -> "'" + string + "'";
+                case String string -> StringLiteral.of(string).toSql(options);
                 case Date date -> "'" + date + "'";
                 case Timestamp timestamp -> "'" + timestamp.toInstant()
                         .atOffset(ZoneOffset.UTC)
