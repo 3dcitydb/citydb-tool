@@ -77,6 +77,8 @@
 - Fixed log messages being lost when the JVM shuts down, for example on `Ctrl+C`, because log4j was stopped before
   running commands had finished logging.
 - Fixed non-portable SQL being generated for sorting, CQL2 index access, and the CQL2 modulo operator.
+- Fixed the `delete` command in preview mode not processing the last batch of features, so the preview reported
+  features that were not actually checked for deletion.
 - Fixed string values in logged SQL statements not being escaped, so statements containing single quotes could not
   be copied and run.
 

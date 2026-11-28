@@ -149,8 +149,13 @@ public class DeleteCommand implements Command {
                     });
                 }
 
-                if (shouldRun && !preview && deleter.wasSuccessful()) {
-                    deleter.completeSession();
+                if (shouldRun && deleter.wasSuccessful()) {
+                    if (preview) {
+                        deleter.flush();
+                        deleter.abortSession();
+                    } else {
+                        deleter.completeSession();
+                    }
                 } else {
                     deleter.abortSession();
                 }
