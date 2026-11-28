@@ -127,6 +127,14 @@ public class TempTable implements AutoCloseable {
         }
     }
 
+    public TempTable analyze() throws SQLException {
+        ensureOpen();
+        try (Statement stmt = connection.createStatement()) {
+            stmt.executeUpdate(helper.getAnalyzeTempTable(name));
+            return this;
+        }
+    }
+
     private void ensureOpen() throws SQLException {
         if (closed) {
             throw new SQLException("The temporary table " + qualifiedName + " is closed.");

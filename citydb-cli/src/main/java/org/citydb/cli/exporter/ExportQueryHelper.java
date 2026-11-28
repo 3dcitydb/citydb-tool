@@ -135,6 +135,7 @@ public class ExportQueryHelper implements AutoCloseable {
                 long features = QueryExecutor.builder(adapter)
                         .build(query, SqlBuildOptions.defaults().lodPlan(lodPlan))
                         .insertIdsInto(pageTable, "id");
+                pageTable.analyze();
                 logger.debug("Stored {} feature(s) of the requested page in temporary table {}.", features,
                         pageTable.getQualifiedName());
             } catch (Exception e) {

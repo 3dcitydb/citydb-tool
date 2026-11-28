@@ -82,6 +82,11 @@ public class TempTableHelper implements org.citydb.database.util.TempTableHelper
     }
 
     @Override
+    public String getAnalyzeTempTable(String name) {
+        return "analyze " + adapter.getConnectionDetails().getSchema() + "." + name;
+    }
+
+    @Override
     public String getDropTempTable(String name) {
         return "drop table " + adapter.getConnectionDetails().getSchema() + "." + name;
     }

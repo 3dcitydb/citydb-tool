@@ -32,5 +32,7 @@ public interface TempTableHelper {
 
     String getCreateTempTable(String name, Map<String, String> columns);
 
+    String getAnalyzeTempTable(String name);
+
     String getDropTempTable(String name);
 }
