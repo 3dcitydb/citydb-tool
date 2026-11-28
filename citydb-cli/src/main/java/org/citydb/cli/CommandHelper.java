@@ -186,6 +186,7 @@ public class CommandHelper {
 
     public void createIndexes(DatabaseAdapter adapter) throws ExecutionException {
         try {
+            logger.info("Re-creating database indexes. This operation may take some time...");
             IndexHelper indexHelper = adapter.getSchemaAdapter().getIndexHelper();
             int i = 1, size = IndexHelper.DEFAULT_INDEXES.size();
             for (Index index : IndexHelper.DEFAULT_INDEXES) {
@@ -199,6 +200,7 @@ public class CommandHelper {
 
     public void dropIndexes(DatabaseAdapter adapter) throws ExecutionException {
         try {
+            logger.info("Dropping database indexes...");
             IndexHelper indexHelper = adapter.getSchemaAdapter().getIndexHelper();
             int i = 1, size = IndexHelper.DEFAULT_INDEXES.size();
             for (Index index : IndexHelper.DEFAULT_INDEXES) {

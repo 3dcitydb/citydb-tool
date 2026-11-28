@@ -100,7 +100,6 @@ public class DeleteCommand implements Command {
         boolean successful = false;
 
         if (indexMode != IndexMode.KEEP) {
-            logger.info("Dropping database indexes...");
             helper.dropIndexes(databaseAdapter);
         }
 
@@ -164,7 +163,6 @@ public class DeleteCommand implements Command {
             }
 
             if (shouldRun && indexMode == IndexMode.DROP_CREATE) {
-                logger.info("Re-creating database indexes. This operation may take some time...");
                 helper.createIndexes(databaseAdapter);
             }
         } catch (Throwable e) {
@@ -214,11 +212,7 @@ public class DeleteCommand implements Command {
         }
 
         if (Command.hasMatchedOption("--index-mode", commandSpec)) {
-            deleteOptions.setIndexMode(switch (indexOptions.getMode()) {
-                case keep -> IndexMode.KEEP;
-                case drop -> IndexMode.DROP;
-                case drop_create -> IndexMode.DROP_CREATE;
-            });
+            deleteOptions.setIndexMode(indexOptions.getIndexMode());
         }
 
         if (metadataOptions != null) {

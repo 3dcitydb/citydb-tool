@@ -148,7 +148,6 @@ public abstract class ImportController implements Command {
         IndexMode indexMode = importOptions.getIndexMode();
 
         if (indexMode != IndexMode.KEEP) {
-            logger.info("Dropping database indexes...");
             helper.dropIndexes(databaseAdapter);
         }
 
@@ -226,7 +225,6 @@ public abstract class ImportController implements Command {
             }
 
             if (shouldRun && indexMode == IndexMode.DROP_CREATE) {
-                logger.info("Re-creating database indexes. This operation may take some time...");
                 helper.createIndexes(databaseAdapter);
             }
         } catch (Throwable e) {
@@ -339,11 +337,7 @@ public abstract class ImportController implements Command {
         }
 
         if (Command.hasMatchedOption("--index-mode", commandSpec)) {
-            importOptions.setIndexMode(switch (indexOptions.getMode()) {
-                case keep -> IndexMode.KEEP;
-                case drop -> IndexMode.DROP;
-                case drop_create -> IndexMode.DROP_CREATE;
-            });
+            importOptions.setIndexMode(indexOptions.getIndexMode());
         }
 
         if (transformOptions != null) {

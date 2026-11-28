@@ -18,4 +18,12 @@ public class IndexOptions implements Option {
     public Mode getMode() {
         return mode;
     }
+
+    public IndexMode getIndexMode() {
+        return switch (mode) {
+            case keep -> IndexMode.KEEP;
+            case drop -> IndexMode.DROP;
+            case drop_create -> IndexMode.DROP_CREATE;
+        };
+    }
 }
