@@ -29,6 +29,8 @@
   every feature below a terminated feature is terminated itself. The `--no-terminate-all` option and the
   `terminateWithSubFeatures` setting of the JSON configuration were removed.
 - **Breaking**: Moved `SequentialWriter` from `citydb-cli` to `citydb-io` so that it can be reused outside the CLI.
+- **Breaking**: The `DeleteHelper` methods `deleteFeatures` and `terminateFeatures` no longer return the affected
+  feature IDs but pass them to an optional consumer, so that large results are not kept in memory.
 - **Breaking**: The `TempTableHelper` interface has a new method `getAnalyzeTempTable` for collecting statistics on
   temporary tables. Temporary tables are analyzed after they have been filled, for example the page table of tiled
   exports.
