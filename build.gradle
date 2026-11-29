@@ -47,9 +47,15 @@ subprojects {
     repositories {
         maven {
             url = 'https://repo.osgeo.org/repository/release/'
+            mavenContent {
+                releasesOnly()
+            }
         }
         maven {
             url = 'https://central.sonatype.com/repository/maven-snapshots/'
+            mavenContent {
+                snapshotsOnly()
+            }
         }
         maven {
             url = 'https://3dcitydb.org/maven'
