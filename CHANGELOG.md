@@ -28,6 +28,8 @@
 - **Breaking**: The `delete` command always terminates contained features together with the terminated features, so
   every feature below a terminated feature is terminated itself. The `--no-terminate-all` option and the
   `terminateWithSubFeatures` setting of the JSON configuration were removed.
+- **Breaking**: The `--index-mode` option and the `indexMode` setting of the JSON configuration were removed from
+  the `delete` command. Dropping indexes rarely pays off for deletes, as finding the features to delete relies on them.
 - **Breaking**: Moved `SequentialWriter` from `citydb-cli` to `citydb-io` so that it can be reused outside the CLI.
 - **Breaking**: The `DeleteHelper` methods `deleteFeatures` and `terminateFeatures` no longer return the affected
   feature IDs but pass them to an optional consumer, so that large results are not kept in memory.

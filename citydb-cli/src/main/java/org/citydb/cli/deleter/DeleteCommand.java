@@ -41,9 +41,6 @@ public class DeleteCommand implements Command {
             description = "Delete mode: ${COMPLETION-CANDIDATES} (default: ${DEFAULT-VALUE}).")
     private Mode mode;
 
-    @CommandLine.Mixin
-    private IndexOptions indexOptions;
-
     @CommandLine.Option(names = "--preview",
             description = "Run in preview mode. Features will not be deleted.")
     private boolean preview;
@@ -95,13 +92,8 @@ public class DeleteCommand implements Command {
                 helper.resolveAgainstWorkingDir(tempDirectory),
                 databaseAdapter);
 
-        IndexMode indexMode = deleteOptions.getIndexMode();
         AtomicLong counter = new AtomicLong();
         boolean successful = false;
-
-        if (indexMode != IndexMode.KEEP) {
-            helper.dropIndexes(databaseAdapter);
-        }
 
         helper.logIndexStatus(Level.INFO, databaseAdapter);
         logger.info("{} features in the database.",
@@ -159,10 +151,6 @@ public class DeleteCommand implements Command {
 
                 successful = deleter.wasSuccessful();
             }
-
-            if (shouldRun && indexMode == IndexMode.DROP_CREATE) {
-                helper.createIndexes(databaseAdapter);
-            }
         } catch (Throwable e) {
             logger.warn("Database delete aborted due to an error.");
             throw new ExecutionException("A fatal error has occurred during delete.", e);
@@ -207,10 +195,6 @@ public class DeleteCommand implements Command {
 
         if (Command.hasMatchedOption("--commit", commandSpec)) {
             deleteOptions.setCommitAfter(commit);
-        }
-
-        if (Command.hasMatchedOption("--index-mode", commandSpec)) {
-            deleteOptions.setIndexMode(indexOptions.getIndexMode());
         }
 
         if (metadataOptions != null) {
