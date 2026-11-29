@@ -45,6 +45,7 @@ subprojects {
     }
 
     repositories {
+        mavenCentral()
         maven {
             url = 'https://repo.osgeo.org/repository/release/'
             mavenContent {
@@ -60,7 +61,6 @@ subprojects {
         maven {
             url = 'https://3dcitydb.org/maven'
         }
-        mavenCentral()
     }
 
     dependencies {
