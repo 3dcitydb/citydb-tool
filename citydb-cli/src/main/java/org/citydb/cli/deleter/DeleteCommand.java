@@ -35,14 +35,14 @@ public class DeleteCommand implements Command {
 
     @CommandLine.Option(names = "--temp-dir", paramLabel = "<dir>",
             description = "Store temporary files in this directory.")
-    protected Path tempDirectory;
+    private Path tempDirectory;
 
     @CommandLine.Option(names = {"-m", "--delete-mode"}, paramLabel = "<mode>", defaultValue = "terminate",
             description = "Delete mode: ${COMPLETION-CANDIDATES} (default: ${DEFAULT-VALUE}).")
     private Mode mode;
 
     @CommandLine.Mixin
-    protected IndexOptions indexOptions;
+    private IndexOptions indexOptions;
 
     @CommandLine.Option(names = "--preview",
             description = "Run in preview mode. Features will not be deleted.")
@@ -62,7 +62,7 @@ public class DeleteCommand implements Command {
 
     @CommandLine.ArgGroup(exclusive = false,
             heading = "Time-based feature history options:%n")
-    protected ValidityOptions validityOptions;
+    private ValidityOptions validityOptions;
 
     @CommandLine.ArgGroup(exclusive = false,
             heading = "Database connection options:%n")
@@ -111,12 +111,10 @@ public class DeleteCommand implements Command {
             logger.info("Delete is running in preview mode. Features will not be deleted.");
             if (commitAfter > 0) {
                 transactionMode = Deleter.TransactionMode.ROLLBACK;
-                deleteOptions.setCommitAfter(commitAfter);
             }
         } else if (autoCommit) {
             logger.info("Committing delete operation after {} feature(s).", commitAfter);
             transactionMode = Deleter.TransactionMode.COMMIT_BATCHES;
-            deleteOptions.setCommitAfter(commitAfter);
         } else {
             logger.info("Committing delete operation in a single transaction.");
         }
