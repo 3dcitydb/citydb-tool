@@ -7,7 +7,6 @@ package org.citydb.database.util;
 
 import org.citydb.database.DatabaseException;
 import org.citydb.database.adapter.DatabaseAdapter;
-import org.citydb.database.schema.Index;
 import org.citydb.sqlbuilder.schema.Table;
 
 import java.sql.Connection;
@@ -45,9 +44,9 @@ public class TempTable implements AutoCloseable {
         this.name = name;
         this.columns = columns;
         this.properties = properties;
-        schema = adapter.getConnectionDetails().getSchema();
-        qualifiedName = schema + "." + name;
         helper = adapter.getSchemaAdapter().getTempTableHelper();
+        schema = helper.getSchema();
+        qualifiedName = schema + "." + name;
     }
 
     public static Builder builder(DatabaseAdapter adapter) {
@@ -285,9 +284,10 @@ public class TempTable implements AutoCloseable {
                 }
 
                 for (Map.Entry<List<String>, Boolean> entry : indexes.entrySet()) {
-                    adapter.getSchemaAdapter().getIndexHelper().create(
-                            Index.of("idx_" + createUniqueName(), name, entry.getKey(), Index.Type.NORMAL),
-                            entry.getValue(), connection);
+                    try (Statement stmt = connection.createStatement()) {
+                        stmt.executeUpdate(helper.getCreateTempTableIndex("idx_" + createUniqueName(), name,
+                                entry.getKey(), entry.getValue()));
+                    }
                 }
 
                 return tempTable;
