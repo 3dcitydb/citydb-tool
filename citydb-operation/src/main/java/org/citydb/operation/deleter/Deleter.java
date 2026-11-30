@@ -12,7 +12,6 @@ import org.citydb.database.adapter.DatabaseAdapter;
 import org.citydb.operation.deleter.util.DeleteLogger;
 
 import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -23,7 +22,6 @@ import java.util.concurrent.ThreadPoolExecutor;
 public class Deleter implements AutoCloseable {
     private ThreadPoolExecutor service;
     private Connection externalConnection;
-    private Connection connection;
     private ThreadLocal<DeleteHelper> contexts;
     private Set<DeleteHelper> helpers;
     private DeleteLogger logger;
@@ -104,15 +102,10 @@ public class Deleter implements AutoCloseable {
         Objects.requireNonNull(adapter, "The database adapter must not be null.");
         Objects.requireNonNull(options, "The delete options must not be null.");
 
-        boolean ownsConnection = externalConnection == null;
-        try {
-            connection = ownsConnection ? adapter.getPool().getConnection(false) : externalConnection;
-        } catch (SQLException e) {
-            throw new DeleteException("Failed to connect to the database.", e);
-        }
-
         exception = null;
-        updateService(ownsConnection && options.getNumberOfThreads() > 0
+        updateService(externalConnection == null
+                && transactionMode != TransactionMode.COMMIT_SESSION
+                && options.getNumberOfThreads() > 0
                 ? options.getNumberOfThreads()
                 : 1);
 
@@ -120,8 +113,7 @@ public class Deleter implements AutoCloseable {
         countLatch = new CountLatch();
         contexts = ThreadLocal.withInitial(() -> {
             try {
-                DeleteHelper helper = new DeleteHelper(adapter, connection, ownsConnection, options,
-                        logger, transactionMode);
+                DeleteHelper helper = new DeleteHelper(adapter, options, logger, externalConnection, transactionMode);
                 helpers.add(helper);
                 return helper;
             } catch (Exception e) {
@@ -195,6 +187,7 @@ public class Deleter implements AutoCloseable {
             });
         } catch (Throwable e) {
             shouldRun = false;
+            closeHelpers();
             throw new DeleteException("Failed to complete delete session.", e);
         } finally {
             endSession();
@@ -209,9 +202,7 @@ public class Deleter implements AutoCloseable {
         try {
             state = State.SESSION_ABORTED;
             countLatch.await();
-            for (DeleteHelper helper : helpers) {
-                helper.close();
-            }
+            closeHelpers();
         } catch (Exception e) {
             shouldRun = false;
             throw new DeleteException("Failed to abort delete session.", e);
@@ -268,17 +259,18 @@ public class Deleter implements AutoCloseable {
         }
     }
 
-    private void endSession() {
-        try {
-            if (connection != null && connection != externalConnection) {
-                connection.close();
+    private void closeHelpers() {
+        for (DeleteHelper helper : helpers) {
+            try {
+                helper.close();
+            } catch (Exception e) {
+                //
             }
-        } catch (SQLException e) {
-            //
-        } finally {
-            connection = null;
-            helpers = null;
-            contexts = null;
         }
+    }
+
+    private void endSession() {
+        helpers = null;
+        contexts = null;
     }
 }

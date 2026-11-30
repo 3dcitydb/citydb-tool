@@ -31,14 +31,16 @@ public class DeleteHelper {
     private final int commitAfter;
 
     private int commitCounter;
+    private boolean closed;
 
-    DeleteHelper(DatabaseAdapter adapter, Connection connection, boolean ownsConnection, DeleteOptions options,
-                 DeleteLogger logger, Deleter.TransactionMode transactionMode) {
+    DeleteHelper(DatabaseAdapter adapter, DeleteOptions options, DeleteLogger logger, Connection connection,
+                 Deleter.TransactionMode transactionMode) throws SQLException {
         this.adapter = adapter;
-        this.connection = connection;
-        this.ownsConnection = ownsConnection;
         this.options = options;
         this.logger = logger;
+
+        ownsConnection = connection == null;
+        this.connection = ownsConnection ? adapter.getPool().getConnection(false) : connection;
         this.transactionMode = ownsConnection ? transactionMode : null;
 
         tableHelper = new TableHelper(this);
@@ -122,9 +124,20 @@ public class DeleteHelper {
     }
 
     void close() throws DeleteException, SQLException {
-        updateDeleteLog(false);
-        for (DatabaseDeleter deleter : tableHelper.getDeleters()) {
-            deleter.close();
+        if (closed) {
+            return;
+        }
+
+        try {
+            updateDeleteLog(false);
+            for (DatabaseDeleter deleter : tableHelper.getDeleters()) {
+                deleter.close();
+            }
+        } finally {
+            closed = true;
+            if (ownsConnection) {
+                connection.close();
+            }
         }
     }
 }
