@@ -5,9 +5,12 @@
 
 package org.citydb.database.util;
 
+import java.util.List;
 import java.util.Map;
 
 public interface TempTableHelper {
+    String getSchema();
+
     String getInteger();
 
     String getLong();
@@ -31,6 +34,8 @@ public interface TempTableHelper {
     String getGeometry();
 
     String getCreateTempTable(String name, Map<String, String> columns);
+
+    String getCreateTempTableIndex(String indexName, String tableName, List<String> columns, boolean ignoreNulls);
 
     String getAnalyzeTempTable(String name);
 

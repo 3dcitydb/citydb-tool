@@ -7,13 +7,20 @@ package org.citydb.database.postgres;
 
 import org.citydb.database.adapter.DatabaseAdapter;
 
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 public class TempTableHelper implements org.citydb.database.util.TempTableHelper {
     private final DatabaseAdapter adapter;
 
     TempTableHelper(DatabaseAdapter adapter) {
         this.adapter = adapter;
+    }
+
+    @Override
+    public String getSchema() {
+        return adapter.getConnectionDetails().getSchema();
     }
 
     @Override
@@ -73,7 +80,7 @@ public class TempTableHelper implements org.citydb.database.util.TempTableHelper
 
     @Override
     public String getCreateTempTable(String name, Map<String, String> columns) {
-        return "create unlogged table " + adapter.getConnectionDetails().getSchema() + "." + name + " (" +
+        return "create unlogged table " + getSchema() + "." + name + " (" +
                 columns.entrySet().stream()
                         .map(e -> e.getKey() + " " + e.getValue())
                         .reduce((a, b) -> a + ", " + b)
@@ -82,12 +89,27 @@ public class TempTableHelper implements org.citydb.database.util.TempTableHelper
     }
 
     @Override
+    public String getCreateTempTableIndex(String indexName, String tableName, List<String> columns,
+                                          boolean ignoreNulls) {
+        String sql = "create index " + indexName + " on " + getSchema() + "." + tableName +
+                " (" + String.join(", ", columns) + ")";
+
+        if (ignoreNulls) {
+            sql += " where " + columns.stream()
+                    .map(column -> column + " is not null")
+                    .collect(Collectors.joining(" and "));
+        }
+
+        return sql;
+    }
+
+    @Override
     public String getAnalyzeTempTable(String name) {
-        return "analyze " + adapter.getConnectionDetails().getSchema() + "." + name;
+        return "analyze " + getSchema() + "." + name;
     }
 
     @Override
     public String getDropTempTable(String name) {
-        return "drop table " + adapter.getConnectionDetails().getSchema() + "." + name;
+        return "drop table " + getSchema() + "." + name;
     }
 }

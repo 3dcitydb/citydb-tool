@@ -36,6 +36,8 @@
 - **Breaking**: The `TempTableHelper` interface has a new method `getAnalyzeTempTable` for collecting statistics on
   temporary tables. Temporary tables are analyzed after they have been filled, for example the page table of tiled
   exports.
+- **Breaking**: The `TempTableHelper` interface has the new methods `getSchema` and `getCreateTempTableIndex`, so
+  that the database adapter decides in which schema temporary tables and their indexes are created.
 - **Breaking**: Validity settings are now part of the query. In the JSON configuration, `validityOptions` moved to
   `query.validity`.
 - **Breaking**: Renamed the `databaseName` property of database connections to `databaseType`, both in the JSON
