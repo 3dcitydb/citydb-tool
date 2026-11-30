@@ -59,6 +59,7 @@ public class ImportHelper {
     private Lifespan inheritedLifespan = Lifespan.NONE;
     private SequenceValues sequenceValues;
     private boolean shouldCommit;
+    private boolean closed;
 
     ImportHelper(DatabaseAdapter adapter, ImportOptions options, ReferenceManager referenceManager,
                  PersistentMapStore store, ImportLogger importLogger, Connection connection,
@@ -303,13 +304,17 @@ public class ImportHelper {
     }
 
     void close() throws ImportException, SQLException {
-        updateImportLog(false);
-        logEntries.clear();
-        sequenceGenerator.close();
+        if (closed) {
+            return;
+        }
 
         try {
+            updateImportLog(false);
+            logEntries.clear();
+            sequenceGenerator.close();
             tableHelper.close();
         } finally {
+            closed = true;
             if (ownsConnection) {
                 connection.close();
             }

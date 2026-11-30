@@ -240,6 +240,7 @@ public class Importer implements AutoCloseable {
             }
         } catch (Throwable e) {
             shouldRun = false;
+            closeHelpers();
             throw new ImportException("Failed to complete import session.", e);
         } finally {
             endSession();
@@ -254,11 +255,7 @@ public class Importer implements AutoCloseable {
         try {
             state = State.SESSION_ABORTED;
             countLatch.await();
-
-            for (ImportHelper helper : helpers) {
-                helper.close();
-            }
-
+            closeHelpers();
             referenceManager.close();
         } catch (Exception e) {
             shouldRun = false;
@@ -306,6 +303,16 @@ public class Importer implements AutoCloseable {
         countLatch.await();
         if (exception != null) {
             throw exception;
+        }
+    }
+
+    private void closeHelpers() {
+        for (ImportHelper helper : helpers) {
+            try {
+                helper.close();
+            } catch (Exception e) {
+                //
+            }
         }
     }
 

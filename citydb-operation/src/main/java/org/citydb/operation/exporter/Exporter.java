@@ -129,7 +129,11 @@ public class Exporter implements AutoCloseable {
             countLatch.await();
 
             for (ExportHelper helper : helpers) {
-                helper.close();
+                try {
+                    helper.close();
+                } catch (Exception e) {
+                    //
+                }
             }
         } catch (Exception e) {
             shouldRun = false;

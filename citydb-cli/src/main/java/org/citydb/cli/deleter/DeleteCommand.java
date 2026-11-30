@@ -155,7 +155,7 @@ public class DeleteCommand implements Command {
             logger.warn("Database delete aborted due to an error.");
             throw new ExecutionException("A fatal error has occurred during delete.", e);
         } finally {
-            if ((successful || autoCommit || preview)
+            if ((successful || autoCommit)
                     && !deleteLogger.getStatistics().isEmpty()) {
                 logger.info(!preview ? "Delete summary:" : "Preview of features to be deleted:");
                 deleteLogger.getStatistics().logFeatureSummary(Level.INFO);
