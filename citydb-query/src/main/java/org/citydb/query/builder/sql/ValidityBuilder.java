@@ -36,15 +36,12 @@ public class ValidityBuilder {
     }
 
     Optional<BooleanExpression> buildForRootFeature() throws QueryBuildException {
-        Validity validity = helper.getValidity();
-        return validity != null
-                ? build(validity, getRootTable())
-                : Optional.empty();
+        return build(helper.getValidity(), getRootTable());
     }
 
     Optional<BooleanExpression> buildForJoinedFeature(FeatureType featureType, Table table) throws QueryBuildException {
         Validity validity = helper.getValidity();
-        if (validity == null || featureType.getTable() != org.citydb.database.schema.Table.FEATURE) {
+        if (featureType.getTable() != org.citydb.database.schema.Table.FEATURE) {
             return Optional.empty();
         }
 

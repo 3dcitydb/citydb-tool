@@ -39,7 +39,8 @@
 - **Breaking**: The `TempTableHelper` interface has the new methods `getSchema` and `getCreateTempTableIndex`, so
   that the database adapter decides in which schema temporary tables and their indexes are created.
 - **Breaking**: Validity settings are now part of the query. In the JSON configuration, `validityOptions` moved to
-  `query.validity`.
+  `query.validity`. A query without validity settings selects valid features only. Previously, a query executed
+  through the API selected all features. Use `Validity.all()` to select all features.
 - **Breaking**: Renamed the `databaseName` property of database connections to `databaseType`, both in the JSON
   configuration and in the `ConnectionDetails` API.
 - **Breaking**: Added the abstract `modulo` method to `OperationHelper`, which database adapters must implement.

@@ -267,7 +267,7 @@ public abstract class ExportController implements Command {
                     : exportOptions.getQuery().orElseGet(Query::new);
 
             helper.setValidity(query, validityOptions);
-            exportOptions.setValidity(query.getValidity().orElse(null));
+            exportOptions.setValidity(query.getValidity());
             return query;
         } catch (FilterParseException e) {
             throw new ExecutionException("Failed to parse the provided CQL2 filter expression.", e);
