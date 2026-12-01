@@ -18,8 +18,6 @@ public class VersionReader extends ValueDeserializer<Version> {
             return context.reportInputMismatch(this, "Expected a version string.");
         }
 
-        String value = parser.getString();
-        return Version.parse(value).orElseGet(() ->
-                context.reportInputMismatch(this, "Invalid version string '%s'.", value));
+        return Version.parse(parser.getString()).orElse(null);
     }
 }
