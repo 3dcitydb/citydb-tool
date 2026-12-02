@@ -29,9 +29,37 @@ import java.util.Set;
  *                        whichever value the attribute actually carries
  */
 record CompiledPath(List<Step> steps, boolean autoDetectValue) {
+    /**
+     * The type filter that keeps every feature, including one that is only
+     * referenced and whose type is therefore not known.
+     */
+    static final Set<Name> ANY_FEATURE = Set.of();
+
     CompiledPath {
         Objects.requireNonNull(steps, "steps");
         steps = List.copyOf(steps);
+    }
+
+    /**
+     * Whether the path ends on a value that can be written to a table
+     * cell: a column, or a generic attribute whose value is detected.
+     * Otherwise it ends on objects (sub-features, addresses, appearances,
+     * geometry properties, complex attributes), which can only be counted.
+     */
+    boolean yieldsValue() {
+        if (autoDetectValue) {
+            return true;
+        }
+
+        // A predicate written on a column step follows it as a step of
+        // its own.
+        for (int i = steps.size() - 1; i >= 0; i--) {
+            if (steps.get(i).kind() != Kind.SELF) {
+                return steps.get(i).kind() == Kind.COLUMN;
+            }
+        }
+
+        return false;
     }
 
     enum Kind {
@@ -39,11 +67,18 @@ record CompiledPath(List<Step> steps, boolean autoDetectValue) {
          * Descend to the child properties called {@link Step#name}. Feature
          * and address properties are followed to the object they hold
          * inline, so the next step sees the feature or address itself.
-         * {@link Step#featureTypes}, when set, keeps only child features of
-         * these types.
+         * An appearance property is followed to its appearance; geometry
+         * and implicit-geometry properties are kept as they are.
+         * {@link Step#featureTypes}, when set, keeps only child features,
+         * or surface data, of these types. A feature that is only
+         * referenced has no known type and passes no filter but
+         * {@link #ANY_FEATURE}.
          */
         CHILD,
-        /** Keep the current object only if it is a feature of one of {@link Step#featureTypes}. */
+        /**
+         * Keep the current object only if it is a feature, or a surface
+         * data object, of one of {@link Step#featureTypes}.
+         */
         FEATURE_TYPE,
         /**
          * Select {@link Step#column} on the current object. The object stays

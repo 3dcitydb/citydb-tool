@@ -10,16 +10,22 @@ import org.citydb.database.schema.DataType;
 import org.citydb.database.schema.FeatureType;
 import org.citydb.database.schema.GenericAttribute;
 import org.citydb.database.schema.Property;
+import org.citydb.database.schema.RelationType;
 import org.citydb.database.schema.SchemaMapping;
 import org.citydb.database.schema.SchemaObject;
+import org.citydb.database.schema.SimpleType;
 import org.citydb.database.schema.Table;
 import org.citydb.database.schema.Value;
 import org.citydb.database.schema.ValueObject;
 import org.citydb.model.address.Address;
+import org.citydb.model.appearance.Appearance;
+import org.citydb.model.appearance.SurfaceData;
 import org.citydb.model.common.Name;
 import org.citydb.model.common.Namespaces;
 import org.citydb.model.feature.Feature;
 import org.citydb.model.property.Attribute;
+import org.citydb.model.property.GeometryProperty;
+import org.citydb.model.property.ImplicitGeometryProperty;
 import org.citydb.query.builder.schema.Node;
 import org.citydb.query.builder.schema.SchemaPathBuilder;
 import org.citydb.query.builder.schema.SchemaPathException;
@@ -70,13 +76,27 @@ import java.util.Set;
  * <ul>
  *   <li>a property or generic attribute reached through a join becomes a
  *       {@link CompiledPath.Kind#CHILD} step;</li>
- *   <li>a property without a join is a column of the row already reached
- *       and becomes a {@link CompiledPath.Kind#COLUMN} step;</li>
+ *   <li>a property with a column of its own is a column of the row already
+ *       reached, or of a row joined one-to-one that the object model folds
+ *       into it, and becomes a {@link CompiledPath.Kind#COLUMN} step;</li>
  *   <li>a feature type becomes a type filter, merged into the preceding
  *       child step where possible so {@code INDEX()} counts among the
- *       children of that type;</li>
+ *       children of that type; so does a kind of surface data. The type a
+ *       property declares as its target filters nothing and is left out;</li>
  *   <li>data types are implicit in the object model and are dropped.</li>
  * </ul>
+ * A relation that only references its target leads to an object of which
+ * nothing but the object id is known; anything else selected on it, and a
+ * type step narrowing it, is rejected.
+ * <p>
+ * What a path may select is decided by the column it ends on, not by the
+ * table that column is in: a boolean, integer, double, string or timestamp
+ * column fits a table cell and so does an array of them, written as text;
+ * a geometry does not and is rejected. A path may still end on the
+ * property that holds a geometry, an implicit geometry or an appearance,
+ * as it may end on a sub-feature; such a path yields objects, which can be
+ * counted.
+ * <p>
  * A filter resolves a path against the single common supertype of the
  * requested feature types. An export writes one attribute table for
  * features of many types, so here every concrete feature type is tried
@@ -99,7 +119,18 @@ final class PathCompiler {
      * a column is read.
      */
     private enum Context {
-        FEATURE(Feature.class), ADDRESS(Address.class), ATTRIBUTE(Attribute.class);
+        FEATURE(Feature.class),
+        ADDRESS(Address.class),
+        ATTRIBUTE(Attribute.class),
+        APPEARANCE(Appearance.class),
+        SURFACE_DATA(SurfaceData.class),
+        GEOMETRY(GeometryProperty.class),
+        // An implicit geometry is only reached through the property that
+        // holds it, and the path stays on that property.
+        IMPLICIT_GEOMETRY(ImplicitGeometryProperty.class),
+        // A feature that is only referenced: all that is known of it is
+        // its object id.
+        REFERENCE(PathEvaluator.FeatureReference.class);
 
         private final Class<?> type;
 
@@ -178,12 +209,18 @@ final class PathCompiler {
             } else if (object instanceof Property property) {
                 context = compileProperty(property, node, context, steps);
             } else if (object instanceof GenericAttribute attribute) {
-                context = Context.ATTRIBUTE;
-                steps.add(CompiledPath.Step.child(attribute.getName(), getTargetTypes(attribute, node),
+                if (context == Context.REFERENCE) {
+                    throw onlyObjectId(node);
+                }
+
+                context = getContext(attribute.getType().map(DataType::getName).orElse(null), null);
+                steps.add(CompiledPath.Step.child(attribute.getName(), getTargetTypes(attribute),
                         compilePredicate(node, context)));
             } else {
-                throw new IllegalArgumentException("'" + node + "' is a geometry and cannot be used in an " +
-                        "attribute expression.");
+                // The geometry a geometry property holds, appended as the
+                // value of a path that ends on the property. It is not a
+                // value here: the path ends on the property itself.
+                continue;
             }
 
             last = node;
@@ -192,7 +229,7 @@ final class PathCompiler {
         // SchemaPathBuilder has appended the value property / data type of
         // the last step, so the last node names the column to read — unless
         // the path already ends on a column step.
-        String column = getColumn(last.getSchemaObject());
+        Column column = getColumn(last.getSchemaObject());
         if (column != null && (steps.isEmpty()
                 || steps.get(steps.size() - 1).kind() != CompiledPath.Kind.COLUMN)) {
             steps.add(columnStep(column, context, last));
@@ -204,17 +241,46 @@ final class PathCompiler {
 
     private Context compileFeatureType(FeatureType featureType, Node node, List<CompiledPath.Step> steps)
             throws SchemaPathException {
-        if (featureType.getTable() == Table.ADDRESS) {
-            // An address property is followed straight to its address.
-            attachPredicate(steps, compilePredicate(node, Context.ADDRESS));
-            return Context.ADDRESS;
-        } else if (featureType.getTable() != Table.FEATURE) {
-            throw new IllegalArgumentException("'" + node + "' cannot be used in an attribute expression; " +
-                    "only features, addresses and attributes are supported.");
+        // An address, appearance or implicit-geometry property is followed
+        // straight to its object, which has no subtypes to filter by.
+        Context context = switch (featureType.getTable()) {
+            case FEATURE -> Context.FEATURE;
+            case SURFACE_DATA -> Context.SURFACE_DATA;
+            case ADDRESS -> Context.ADDRESS;
+            case APPEARANCE -> Context.APPEARANCE;
+            case IMPLICIT_GEOMETRY -> Context.IMPLICIT_GEOMETRY;
+            default -> throw new IllegalArgumentException("'" + node + "' cannot be used in an attribute " +
+                    "expression.");
+        };
+
+        // The type the property that leads here declares as its target
+        // filters nothing, whether it was written or appended by the
+        // schema path builder. Leaving it out matters for a feature that
+        // is only referenced: its type is not known, so no filter keeps it.
+        SchemaObject holder = getHolder(node);
+        boolean isDeclaredTarget = holder instanceof Property property
+                ? property.getTargetFeature().orElse(null) == featureType
+                : holder instanceof GenericAttribute && featureType == getGenericTarget();
+
+        if (holder instanceof Property property
+                && property.getRelationType().orElse(null) == RelationType.RELATES) {
+            if (!isDeclaredTarget) {
+                throw new IllegalArgumentException("'" + node + "' narrows the features that '" + property +
+                        "' refers to. A feature that is only referenced is not part of the exported feature, " +
+                        "so its type is not known; remove the type step.");
+            }
+
+            attachPredicate(steps, compilePredicate(node, Context.REFERENCE));
+            return Context.REFERENCE;
+        }
+
+        if (isDeclaredTarget || (context != Context.FEATURE && context != Context.SURFACE_DATA)) {
+            attachPredicate(steps, compilePredicate(node, context));
+            return context;
         }
 
         Set<Name> featureTypes = getSubTypes(featureType);
-        PathPredicate predicate = compilePredicate(node, Context.FEATURE);
+        PathPredicate predicate = compilePredicate(node, context);
 
         // Merge the type filter into the child step that reached the
         // features, so a position in the predicate counts among the
@@ -230,25 +296,35 @@ final class PathCompiler {
             steps.add(CompiledPath.Step.featureType(featureTypes, predicate));
         }
 
-        return Context.FEATURE;
+        return context;
     }
 
     private Context compileProperty(Property property, Node node, Context context, List<CompiledPath.Step> steps)
             throws SchemaPathException {
-        if (property.getTargetGeometry().isPresent()) {
-            throw new IllegalArgumentException("'" + node + "' is a geometry property and cannot be used in an " +
+        Name type = property.getType().map(DataType::getName).orElse(null);
+        if (property.getTargetGeometry().isPresent()
+                && !org.citydb.model.property.DataType.GEOMETRY_PROPERTY.getName().equals(type)) {
+            // A geometry joined straight to the row, such as the prototype
+            // of an implicit geometry: there is no property row with
+            // columns of its own to stay on.
+            throw new IllegalArgumentException("'" + node + "' is a geometry and cannot be used in an " +
                     "attribute expression.");
         }
 
-        if (property.getJoin().isPresent() || property.getJoinTable().isPresent()) {
+        boolean hasOwnColumn = property.getValue().flatMap(Value::getColumn).isPresent();
+        if (context == Context.REFERENCE && !hasOwnColumn) {
+            throw onlyObjectId(node);
+        } else if ((property.getJoin().isPresent() || property.getJoinTable().isPresent()) && !hasOwnColumn) {
             // Stored in a row of its own: a child property in the object
             // model. If the path goes on into a feature or address target,
             // the feature type node that follows switches the context.
-            context = Context.ATTRIBUTE;
+            context = getContext(type, property.getTargetFeature().orElse(null));
             steps.add(CompiledPath.Step.child(property.getName(), null, compilePredicate(node, context)));
         } else {
-            // Stored as a column of the row already reached.
-            String column = getColumn(property);
+            // Stored as a column of the row already reached, or of a row
+            // joined one-to-one that the object model folds into it (the
+            // image of a texture).
+            Column column = getColumn(property);
             if (column != null) {
                 steps.add(columnStep(column, context, node));
             }
@@ -259,13 +335,45 @@ final class PathCompiler {
         return context;
     }
 
-    private CompiledPath.Step columnStep(String column, Context context, Node node) {
-        if (!ColumnAccessor.isSupported(context.type, column)) {
-            throw new IllegalArgumentException("'" + node + "' is stored in the column '" + column + "', which " +
-                    "cannot be used in an attribute expression.");
+    /**
+     * Where a path stands after the child step for a property of the data
+     * type {@code type} (nullable) with the target {@code target}
+     * (nullable). Geometry and implicit-geometry properties keep the path
+     * on themselves; for a feature or address target the feature type node
+     * that follows switches the context.
+     */
+    private Context getContext(Name type, FeatureType target) {
+        if (org.citydb.model.property.DataType.GEOMETRY_PROPERTY.getName().equals(type)) {
+            return Context.GEOMETRY;
+        } else if (org.citydb.model.property.DataType.IMPLICIT_GEOMETRY_PROPERTY.getName().equals(type)) {
+            return Context.IMPLICIT_GEOMETRY;
+        } else if (target != null && target.getTable() == Table.APPEARANCE) {
+            return Context.APPEARANCE;
+        } else if (target != null && target.getTable() == Table.SURFACE_DATA) {
+            return Context.SURFACE_DATA;
+        } else {
+            return Context.ATTRIBUTE;
+        }
+    }
+
+    private CompiledPath.Step columnStep(Column column, Context context, Node node) {
+        // The simple types are the scalars and arrays of them, which are
+        // written as text; what remains are the geometry types.
+        if (!(column.getType() instanceof SimpleType)) {
+            throw new IllegalArgumentException("'" + node + "' is stored in the column '" + column.getName() +
+                    "' of type '" + column.getType().getIdentifier() + "' and cannot be used in an attribute " +
+                    "expression. Only boolean, integer, double, string and timestamp values, and arrays of " +
+                    "them, can be written to an attribute table.");
+        } else if (!ColumnAccessor.isSupported(context.type, column.getName())) {
+            if (context == Context.REFERENCE) {
+                throw onlyObjectId(node);
+            }
+
+            throw new IllegalArgumentException("'" + node + "' is stored in the column '" + column.getName() +
+                    "', which cannot be used in an attribute expression.");
         }
 
-        return CompiledPath.Step.column(column);
+        return CompiledPath.Step.column(column.getName());
     }
 
     /**
@@ -288,7 +396,34 @@ final class PathCompiler {
         }
     }
 
-    private String getColumn(SchemaObject object) {
+    private IllegalArgumentException onlyObjectId(Node node) {
+        return new IllegalArgumentException("'" + node + "' belongs to a feature that is only referenced and " +
+                "is not part of the exported feature. Only its core:objectId can be selected.");
+    }
+
+    /**
+     * The property or generic attribute that leads to the objects a
+     * feature type step filters: the nearest one before it. {@code null}
+     * for a type step on the feature the path starts from.
+     */
+    private SchemaObject getHolder(Node node) {
+        Node parent = node;
+        while ((parent = parent.getParent().orElse(null)) != null) {
+            SchemaObject object = parent.getSchemaObject();
+            if (object instanceof Property || object instanceof GenericAttribute) {
+                return object;
+            }
+        }
+
+        return null;
+    }
+
+    /** The target the CQL2 filters assume for a generic feature property. */
+    private FeatureType getGenericTarget() {
+        return schemaMapping.getFeatureType(Name.of("AbstractCityObject", Namespaces.CORE));
+    }
+
+    private Column getColumn(SchemaObject object) {
         Value value = null;
         if (object instanceof Property property) {
             value = property.getValue().orElse(null);
@@ -300,27 +435,21 @@ final class PathCompiler {
         }
 
         return value != null
-                ? value.getColumn().map(Column::getName).orElse(null)
+                ? value.getColumn().orElse(null)
                 : null;
     }
 
     /**
-     * The feature types a generic attribute may hold, or {@code null} if
-     * it is not cast to a feature property. The cast {@code ::feature}
-     * selects generic attributes that hold a feature; without the type
-     * filter an ordinary attribute of the same name would pass as one.
+     * The type filter of a generic attribute: any feature if it is cast to
+     * a feature property, otherwise none. The cast {@code ::feature}
+     * selects generic attributes that hold a feature; without the filter
+     * an ordinary attribute of the same name would pass as one.
      */
-    private Set<Name> getTargetTypes(GenericAttribute attribute, Node node) {
+    private Set<Name> getTargetTypes(GenericAttribute attribute) {
         Name type = attribute.getType().map(DataType::getName).orElse(null);
-        if (org.citydb.model.property.DataType.FEATURE_PROPERTY.getName().equals(type)) {
-            // The same target the CQL2 filters assume for a generic feature property.
-            return getSubTypes(schemaMapping.getFeatureType(Name.of("AbstractCityObject", Namespaces.CORE)));
-        } else if (org.citydb.model.property.DataType.IMPLICIT_GEOMETRY_PROPERTY.getName().equals(type)) {
-            throw new IllegalArgumentException("'" + node + "' is cast to an implicit geometry and cannot be " +
-                    "used in an attribute expression.");
-        } else {
-            return null;
-        }
+        return org.citydb.model.property.DataType.FEATURE_PROPERTY.getName().equals(type)
+                ? CompiledPath.ANY_FEATURE
+                : null;
     }
 
     private Set<Name> getSubTypes(FeatureType featureType) {

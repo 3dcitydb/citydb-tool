@@ -201,7 +201,9 @@ public class AttributeEncoder {
 
         // Everything but COUNT needs values that fit a table cell. A path
         // ending on a sub-feature, an address or a complex attribute yields
-        // objects instead, which have no cell representation.
+        // objects instead, which have no cell representation. Such a path
+        // is only accepted outside COUNT if it ends on a value for some
+        // other feature type.
         List<Object> values = PathEvaluator.evaluate(path, feature);
         List<Object> cells = new ArrayList<>(values.size());
         for (Object value : values) {

@@ -26,7 +26,15 @@ public class AttributeOptions implements Option {
                     "('con:height' is the height in 'con:height.con:value'); unit and code space " +
                     "are sub-properties ('con:height.con:value.core:uom', " +
                     "'core:name.core:codeSpace'). A generic attribute without a cast yields " +
-                    "whatever value it stores. A path is resolved for each feature type " +
+                    "whatever value it stores. Only values that fit a table cell can be " +
+                    "selected: booleans (written as 1 or 0), integers, doubles, strings, " +
+                    "timestamps and arrays of them (written as text, joined by '; '). They may " +
+                    "also come from an appearance and its surface data " +
+                    "('core:appearance.app:theme', " +
+                    "'core:appearance.app:surfaceData.app:X3DMaterial.app:diffuseColor'), from an " +
+                    "implicit geometry or from the LoD of a geometry " +
+                    "('core:lod2MultiSurface.core:lod'). Geometries are rejected. " +
+                    "A path is resolved for each feature type " +
                     "separately; the column stays empty for feature types it does not apply to, " +
                     "and it is an error if it applies to none. Prefer names with a namespace " +
                     "alias: an unprefixed name that matches no property is silently taken as a " +
@@ -35,12 +43,16 @@ public class AttributeOptions implements Option {
                     "therefore becomes a text column as soon as one feature has several values " +
                     "(a warning names such columns). Wrap the path in FIRST() or LAST() to keep " +
                     "a single value, or in COUNT() to write their number " +
-                    "('ROOFS=COUNT(core:boundary.con:RoofSurface)'). Step conditions support " +
+                    "('ROOFS=COUNT(core:boundary.con:RoofSurface)'). A path that ends on a " +
+                    "sub-feature, an address, an appearance, a geometry or a complex attribute " +
+                    "without a value has nothing to write and is only accepted inside COUNT(). " +
+                    "Step conditions support " +
                     "comparisons, AND/OR/NOT, IS [NOT] NULL, [NOT] LIKE, [NOT] IN, [NOT] BETWEEN " +
                     "and INDEX(); spatial and temporal predicates, arithmetic and the string " +
                     "functions of --filter are not available. Only what belongs to the exported " +
-                    "feature can be selected: a relation that merely references another feature " +
-                    "(such as core:relatedTo) yields no value. Examples: 'GMLID=core:objectId', " +
+                    "feature can be selected: of a feature that a relation merely references " +
+                    "(such as core:generalizesTo or core:relatedTo) only the object id is available " +
+                    "('core:generalizesTo.core:objectId'). Examples: 'GMLID=core:objectId', " +
                     "'HEIGHT=con:height', " +
                     "'STREET=bldg:address.core:street', 'MAIN_FUNCTION=FIRST(bldg:function)'. " +
                     "Entries that contain a comma (such as an IN list) cannot be passed on the " +

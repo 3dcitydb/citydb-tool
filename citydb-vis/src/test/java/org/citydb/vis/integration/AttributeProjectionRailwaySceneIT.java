@@ -9,6 +9,7 @@ import org.citydb.database.schema.SchemaMapping;
 import org.citydb.model.feature.Feature;
 import org.citydb.operation.exporter.ExportOptions;
 import org.citydb.operation.exporter.Exporter;
+import org.citydb.operation.exporter.options.ImplicitGeometryScope;
 import org.citydb.query.Query;
 import org.citydb.query.executor.QueryExecutor;
 import org.citydb.query.executor.QueryResult;
@@ -49,6 +50,8 @@ class AttributeProjectionRailwaySceneIT extends AbstractRailwaySceneExportIT {
     /** A building with 5 wall, 2 roof and 1 ground surface and 52 installations. */
     private static final String BUILDING_ID = "GMLID_BUI130363_1235_6047";
     private static final String TREE_ID = "GMLID_SO0321978_1466_7441";
+    /** A city object group that refers to 14 trees. */
+    private static final String GROUP_ID = "UUID_f488e8ce-b953-4b35-a3fe-a394fb203868";
 
     private static final Map<String, Feature> features = new HashMap<>();
     private static SchemaMapping schemaMapping;
@@ -58,16 +61,17 @@ class AttributeProjectionRailwaySceneIT extends AbstractRailwaySceneExportIT {
         schemaMapping = adapter.getSchemaAdapter().getSchemaMapping();
         QueryExecutor executor = QueryExecutor.builder(adapter).build(new Query());
         Exporter exporter = Exporter.newInstance();
-        exporter.startSession(adapter, new ExportOptions());
+        exporter.startSession(adapter, new ExportOptions()
+                .setImplicitGeometryScope(ImplicitGeometryScope.TOP_LEVEL_FEATURE));
         try (QueryResult result = executor.executeQuery()) {
             long sequenceId = 1;
             while (result.hasNext()) {
-                // Keep only the two features the tests look at: an exported
+                // Keep only the three features the tests look at: an exported
                 // feature holds its geometry and appearance, and this JVM is
                 // shared with the export tests that need the heap for atlases.
                 Feature feature = exporter.exportFeature(result.getId(), sequenceId++).join();
                 String objectId = feature.getObjectId().orElse(null);
-                if (BUILDING_ID.equals(objectId) || TREE_ID.equals(objectId)) {
+                if (BUILDING_ID.equals(objectId) || TREE_ID.equals(objectId) || GROUP_ID.equals(objectId)) {
                     features.put(objectId, feature);
                 }
             }
@@ -77,6 +81,7 @@ class AttributeProjectionRailwaySceneIT extends AbstractRailwaySceneExportIT {
 
         assertNotNull(features.get(BUILDING_ID), "The railway dataset no longer holds " + BUILDING_ID + ".");
         assertNotNull(features.get(TREE_ID), "The railway dataset no longer holds " + TREE_ID + ".");
+        assertNotNull(features.get(GROUP_ID), "The railway dataset no longer holds " + GROUP_ID + ".");
     }
 
     @AfterAll
@@ -208,11 +213,52 @@ class AttributeProjectionRailwaySceneIT extends AbstractRailwaySceneExportIT {
         // The builder's own reason is passed on, which tells these apart.
         assertRejected("X=foo:name", unresolved, "The namespace prefix 'foo' of 'foo:name' is undefined");
         assertRejected("X=gen:storeys::foo", unresolved, "Type cast '::foo' is not supported");
-        assertRejected("X=core:envelope", "column 'envelope'");
-        assertRejected("X=core:lod3MultiSurface", "geometry");
-        assertRejected("X=gen:shape::geometry", "geometry");
-        assertRejected("X=gen:shape::implicitGeometry", "implicit geometry");
-        assertRejected("X=core:appearance.app:theme", "only features, addresses and attributes are supported");
+        // A value must fit a table cell: a geometry does not.
+        String cellTypes = "Only boolean, integer, double, string and timestamp values, and arrays of them";
+        assertRejected("X=core:envelope", "column 'envelope' of type 'core:Envelope'", cellTypes);
+        assertRejected("X=core:lod3ImplicitRepresentation.core:referencePoint",
+                "column 'val_implicitgeom_refpoint'", cellTypes);
+        assertRejected("X=bldg:address.core:multiPoint", "column 'multi_point'", cellTypes);
+        assertRejected("X=core:appearance.app:surfaceData.app:GeoreferencedTexture.app:referencePoint",
+                "column 'gt_reference_point'", cellTypes);
+        assertRejected("X=core:lod3ImplicitRepresentation.core:relativeGeometry", "is a geometry");
+        // Values that do not arrive as they are stored: the matrix of an
+        // implicit geometry is rewritten for the target reference system.
+        assertRejected("X=core:lod3ImplicitRepresentation.core:transformationMatrix",
+                "column 'val_array', which cannot be used");
+        assertRejected("X=core:appearance.app:isGlobal", "column 'is_global', which cannot be used");
+        assertRejected("X=core:appearance.app:surfaceData.app:ParameterizedTexture.app:imageURI",
+                "column 'image_uri', which cannot be used");
+        assertRejected("X=core:lod3ImplicitRepresentation.core:libraryObject",
+                "column 'reference_to_library', which cannot be used");
+        // A path that ends on an object has no value to write; only
+        // COUNT() makes a column of it.
+        String noValue = "does not end on a value";
+        assertRejected("X=core:boundary", noValue, "wrap it in COUNT()");
+        assertRejected("X=FIRST(core:boundary.con:RoofSurface)", noValue);
+        assertRejected("X=bldg:address", noValue);
+        assertRejected("X=core:appearance", noValue);
+        assertRejected("X=core:appearance.app:surfaceData.app:X3DMaterial", noValue);
+        assertRejected("X=core:lod3ImplicitRepresentation", noValue);
+        assertRejected("X=core:boundary.core:AbstractThematicSurface.core:lod3MultiSurface", noValue);
+        assertRejected("X=con:elevation", noValue);
+        assertRejected("X=core:externalReference", noValue);
+        assertRejected("X=grp:groupMember", noValue);
+        assertRejected("X=grp:groupMember.grp:groupMember", noValue);
+        assertRejected("X=gen:shape::feature", noValue);
+        assertRejected("X=gen:shape::geometry", noValue);
+        // Of a feature that is only referenced nothing but the object id
+        // is known, not even its type.
+        String onlyObjectId = "Only its core:objectId can be selected";
+        assertRejected("X=grp:groupMember.grp:groupMember.core:name", onlyObjectId);
+        assertRejected("X=core:generalizesTo.core:identifier", onlyObjectId);
+        assertRejected("X=core:generalizesTo.gen:anything", onlyObjectId);
+        assertRejected("X=core:generalizesTo[core:name = 'x'].core:objectId", onlyObjectId);
+        assertRejected("X=core:relatedTo.core:relatedTo.core:appearance.app:theme", onlyObjectId);
+        assertRejected("X=grp:groupMember.grp:groupMember.veg:SolitaryVegetationObject.core:objectId",
+                "its type is not known; remove the type step");
+        // A property of one kind of surface data needs that kind as a step.
+        assertRejected("X=core:appearance.app:surfaceData.app:diffuseColor", unresolved);
         assertRejected("X=core:boundary[S_INTERSECTS(core:envelope, BBOX(0,0,1,1))].core:name", "not supported");
         assertRejected("X=core:boundary[-core:area < 5].core:name", "a negated property");
         assertRejected("X=core:name::int", unresolved, "Type casts are only allowed for generic attributes");
@@ -220,6 +266,144 @@ class AttributeProjectionRailwaySceneIT extends AbstractRailwaySceneExportIT {
                 () -> AttributeProjection.parse(List.of("X=core:name", "X=core:objectId"), schemaMapping));
         assertTrue(duplicate.getMessage().startsWith("--attributes[1]: duplicate output column 'X'"),
                 duplicate.getMessage());
+    }
+
+    @Test
+    void aPathThatEndsOnAnObjectIsAcceptedInsideCountOnly() {
+        Map<String, Object> values = extract(BUILDING_ID,
+                "BOUNDARIES=COUNT(core:boundary)",
+                "ADDRESSES=count(bldg:address)",
+                "ELEVATIONS=COUNT(con:elevation)",
+                "GENERIC_FEATURES=COUNT(gen:shape::feature)",
+                "GENERIC_GEOMETRIES=COUNT(gen:shape::geometry)",
+                // A complex attribute with a value resolves to it, and a
+                // generic attribute without a cast yields what it stores.
+                "HEIGHT=con:height",
+                "GENERIC=gen:shape");
+
+        assertEquals(8L, values.get("BOUNDARIES"));
+        assertEquals(0L, values.get("ADDRESSES"));
+        assertEquals(0L, values.get("ELEVATIONS"));
+        assertEquals(0L, values.get("GENERIC_FEATURES"));
+        assertEquals(0L, values.get("GENERIC_GEOMETRIES"));
+        assertFalse(values.containsKey("HEIGHT"));
+        assertFalse(values.containsKey("GENERIC"));
+    }
+
+    @Test
+    void arraysOfAttributesAreAccepted() {
+        // The railway dataset stores none, so this pins that the paths are
+        // accepted and stay empty; their text form is pinned by the unit tests.
+        Map<String, Object> values = extract(BUILDING_ID,
+                "HEIGHTS=bldg:storeyHeightsAboveGround",
+                "HEIGHTS_UOM=bldg:storeyHeightsAboveGround.core:uom",
+                "ELEVATION=con:elevation.con:elevationValue");
+
+        assertTrue(values.isEmpty(), values.toString());
+    }
+
+    @Test
+    void aFeatureThatIsOnlyReferencedYieldsItsObjectId() {
+        Map<String, Object> group = extract(GROUP_ID,
+                "NAME=core:name",
+                "ROLES=COUNT(grp:groupMember)",
+                "MEMBERS=COUNT(grp:groupMember.grp:groupMember)",
+                "FIRST_MEMBER=FIRST(grp:groupMember.grp:groupMember.core:objectId)",
+                "LAST_MEMBER=LAST(grp:groupMember.grp:groupMember.core:AbstractCityObject.core:objectId)",
+                "THE_TREE=COUNT(grp:groupMember.grp:groupMember[core:objectId = '" + TREE_ID + "'])",
+                "NOT_A_MEMBER=COUNT(grp:groupMember.grp:groupMember[core:objectId = '" + BUILDING_ID + "'])",
+                "MEMBER_IDS=grp:groupMember.grp:groupMember.core:objectId",
+                "GENERALIZES=COUNT(core:generalizesTo)");
+
+        assertEquals("Forest KIT", group.get("NAME"));
+        assertEquals(14L, group.get("ROLES"));
+        assertEquals(14L, group.get("MEMBERS"));
+        assertEquals("GMLID_SO0200811_525_4986", group.get("FIRST_MEMBER"));
+        // The declared target written out as a type step filters nothing.
+        assertEquals("GMLID_SO086970_1053_8814", group.get("LAST_MEMBER"));
+        assertEquals(0L, group.get("NOT_A_MEMBER"));
+        assertEquals(14, ((String) group.get("MEMBER_IDS")).split("; ").length);
+        assertEquals(0L, group.get("GENERALIZES"));
+        assertEquals((long) (((String) group.get("MEMBER_IDS")).contains(TREE_ID) ? 1 : 0), group.get("THE_TREE"));
+    }
+
+    @Test
+    void appearancesAndTheirSurfaceDataAreResolved() {
+        Map<String, Object> values = extract(BUILDING_ID,
+                "THEME=FIRST(core:appearance.app:theme)",
+                "THEME_TYPED=FIRST(core:appearance.app:Appearance.app:theme)",
+                "APPEARANCES=COUNT(core:appearance)",
+                "VISUAL=COUNT(core:appearance[app:theme = 'visual'])",
+                "OTHER=COUNT(core:appearance[app:theme = 'other'])",
+                "SURFACE_DATA=COUNT(core:appearance.app:surfaceData)",
+                "MATERIALS=COUNT(core:appearance.app:surfaceData.app:X3DMaterial)",
+                "TEXTURES=COUNT(core:appearance.app:surfaceData.app:AbstractTexture)",
+                "PARAMETERIZED=COUNT(core:appearance.app:surfaceData.app:ParameterizedTexture)",
+                "COLOR=FIRST(core:appearance.app:surfaceData.app:X3DMaterial.app:diffuseColor)",
+                "WRAP=FIRST(core:appearance.app:surfaceData.app:ParameterizedTexture.app:wrapMode)",
+                "BORDER=FIRST(core:appearance.app:surfaceData.app:AbstractTexture.app:borderColor)",
+                "WRAPPED=COUNT(core:appearance.app:surfaceData.app:AbstractTexture[app:wrapMode = 'wrap'])",
+                "SD_ID=FIRST(core:appearance.app:surfaceData.core:objectId)");
+
+        // The building's own appearances; those of its boundary surfaces
+        // belong to the sub-features.
+        assertEquals("visual", values.get("THEME"));
+        assertEquals("visual", values.get("THEME_TYPED"));
+        assertEquals(4L, values.get("APPEARANCES"));
+        assertEquals(4L, values.get("VISUAL"));
+        assertEquals(0L, values.get("OTHER"));
+        assertEquals(4L, values.get("SURFACE_DATA"));
+        assertEquals(0L, values.get("MATERIALS"));
+        // An abstract supertype as type step keeps every kind of texture.
+        assertEquals(4L, values.get("TEXTURES"));
+        assertEquals(4L, values.get("PARAMETERIZED"));
+        assertEquals(4L, values.get("WRAPPED"));
+        assertFalse(values.containsKey("COLOR"), "a texture has no material columns");
+        assertEquals("wrap", values.get("WRAP"));
+        // Colors are written as #RRGGBBAA however they are stored.
+        assertEquals("#000000FF", values.get("BORDER"));
+        assertTrue(values.get("SD_ID") instanceof String, values.toString());
+    }
+
+    @Test
+    void geometryPropertiesAreCountedAndYieldTheirLod() {
+        Map<String, Object> building = extract(BUILDING_ID,
+                "LOD=FIRST(core:boundary.core:AbstractThematicSurface.core:lod3MultiSurface.core:lod)",
+                "SURFACES=COUNT(core:boundary.core:AbstractThematicSurface.core:lod3MultiSurface)",
+                "LOD2=COUNT(core:boundary.core:AbstractThematicSurface.core:lod2MultiSurface)",
+                "BOUNDARIES=COUNT(core:boundary)");
+
+        assertEquals("3", building.get("LOD"));
+        assertEquals(8L, building.get("BOUNDARIES"));
+        assertEquals(8L, building.get("SURFACES"));
+        assertEquals(0L, building.get("LOD2"));
+    }
+
+    @Test
+    void implicitGeometriesAreReadThroughTheirProperty() {
+        Map<String, Object> tree = extract(TREE_ID,
+                "IMPLICIT=COUNT(core:lod3ImplicitRepresentation)",
+                "LOD=core:lod3ImplicitRepresentation.core:lod",
+                "PROTOTYPE=core:lod3ImplicitRepresentation.core:objectId",
+                "PROTOTYPE_TYPED=core:lod3ImplicitRepresentation.core:ImplicitGeometry.core:objectId",
+                "MIME=core:lod3ImplicitRepresentation.core:mimeType",
+                "APPEARANCES=COUNT(core:lod3ImplicitRepresentation.core:appearance)",
+                "THEME=FIRST(core:lod3ImplicitRepresentation.core:appearance.app:theme)",
+                "COLOR=FIRST(core:lod3ImplicitRepresentation.core:appearance.app:surfaceData" +
+                        ".app:X3DMaterial.app:diffuseColor)",
+                "GENERIC=COUNT(gen:shape::implicitGeometry)");
+
+        assertEquals(1L, tree.get("IMPLICIT"));
+        assertEquals("3", tree.get("LOD"));
+        // The prototype is reached through the property; it is inline
+        // because the features are exported the way vis-export does.
+        assertEquals("Mult_SO043561_5693_194007", tree.get("PROTOTYPE"));
+        assertEquals("Mult_SO043561_5693_194007", tree.get("PROTOTYPE_TYPED"));
+        assertFalse(tree.containsKey("MIME"), "the prototypes of the railway dataset are stored geometries");
+        assertEquals(2L, tree.get("APPEARANCES"));
+        assertEquals("visual", tree.get("THEME"));
+        assertEquals("#7F6E4CFF", tree.get("COLOR"));
+        assertEquals(0L, tree.get("GENERIC"));
     }
 
     @Test
