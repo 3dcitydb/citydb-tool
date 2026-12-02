@@ -62,7 +62,7 @@ public class VertexWelder {
                                  double centerY, double centerZ, boolean localMeters,
                                  float weldTolerance) {
         double scaleX = localMeters ? 1.0 : GeoTransform.metersPerDegreeLon(centerY);
-        double scaleY = localMeters ? 1.0 : GeoTransform.WGS84_METERS_PER_DEGREE_LAT;
+        double scaleY = localMeters ? 1.0 : GeoTransform.metersPerDegreeLat(centerY);
         float weldTolerance2 = weldTolerance * weldTolerance;
         boolean hasUV = mesh.hasTexCoords();
         boolean hasColor = mesh.hasColors();

@@ -52,13 +52,61 @@ class GeoTransformTest {
 
     @Test
     void metersPerDegreeLonShrinksWithLatitude() {
-        assertEquals(GeoTransform.WGS84_METERS_PER_DEGREE_LAT,
+        // Equator: (π/180)·a, the full equatorial degree.
+        assertEquals(Math.toRadians(1) * GeoTransform.WGS84_A,
                 GeoTransform.metersPerDegreeLon(0), 1e-6);
-        // cos(60) = 0.5, so a degree of longitude is half as long at 60N.
-        assertEquals(GeoTransform.WGS84_METERS_PER_DEGREE_LAT * 0.5,
-                GeoTransform.metersPerDegreeLon(60), 1e-6);
+        // 60N: cos(60) = 0.5, but the prime-vertical radius N is larger than
+        // a there, so the degree is slightly longer than half the equatorial
+        // one (55,659.7 m on a sphere of radius a).
+        assertEquals(55_800.0016, GeoTransform.metersPerDegreeLon(60), 1e-3);
         // Converges to zero at the pole.
         assertEquals(0.0, GeoTransform.metersPerDegreeLon(90), 1e-6);
+    }
+
+    @Test
+    void metersPerDegreeLatGrowsTowardsThePoles() {
+        // Published WGS84 meridian-degree lengths: the ellipsoid is flattest
+        // at the poles, so a degree of latitude is longest there.
+        assertEquals(110_574.2758, GeoTransform.metersPerDegreeLat(0), 1e-3);
+        assertEquals(111_131.7774, GeoTransform.metersPerDegreeLat(45), 1e-3);
+        assertEquals(111_693.9796, GeoTransform.metersPerDegreeLat(90), 1e-3);
+        assertEquals(GeoTransform.metersPerDegreeLat(52), GeoTransform.metersPerDegreeLat(-52), 1e-9);
+    }
+
+    /**
+     * The degree scales must be the tangent-plane scale of the very frame
+     * {@link GeoTransform#enuToEcefMatrix} places a cell in: a small step in
+     * longitude / latitude has to cover that many meters in ECEF. A
+     * spherical constant fails this by up to 0.2% (east) at mid latitudes,
+     * i.e. 2 m per kilometer from the cell center.
+     */
+    @Test
+    void degreeScalesMatchEcefDisplacement() {
+        double step = 1e-5; // degrees, about 1 m
+        for (double lat : new double[]{-70, -33.9, 0, 23.5, 48.14, 52.52, 60, 78}) {
+            double[] origin = ecef(11.5, lat);
+            double east = distance(origin, ecef(11.5 + step, lat)) / step;
+            // Central difference: the meridian arc is not symmetric in latitude.
+            double north = distance(ecef(11.5, lat - step / 2), ecef(11.5, lat + step / 2)) / step;
+
+            // Relative 1e-8 = 1 cm per 1000 km; the chord-vs-arc error of a
+            // 1 m step is far below that.
+            assertEquals(east, GeoTransform.metersPerDegreeLon(lat), east * 1e-8,
+                    "east-west scale at latitude " + lat);
+            assertEquals(north, GeoTransform.metersPerDegreeLat(lat), north * 1e-8,
+                    "north-south scale at latitude " + lat);
+        }
+    }
+
+    /** ECEF position on the ellipsoid surface: the translation column of the ENU frame. */
+    private static double[] ecef(double lon, double lat) {
+        double[] m = GeoTransform.enuToEcefMatrix(new double[]{lon, lat, 0});
+        return new double[]{m[12], m[13], m[14]};
+    }
+
+    private static double distance(double[] a, double[] b) {
+        return Math.sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1])
+                + (a[2] - b[2]) * (a[2] - b[2]));
     }
 
     @Test

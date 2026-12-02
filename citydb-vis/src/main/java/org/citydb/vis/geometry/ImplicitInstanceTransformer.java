@@ -43,11 +43,12 @@ import java.util.Set;
  * <pre>
  *   m  = M_3x3 · v + M[*][3]                           // metric offset
  *   pos.lon = refPoint.lon + m.x / metersPerDegreeLon(refPoint.lat)
- *   pos.lat = refPoint.lat + m.y / WGS84_METERS_PER_DEGREE_LAT
+ *   pos.lat = refPoint.lat + m.y / metersPerDegreeLat(refPoint.lat)
  *   pos.z   = refPoint.z   + m.z
  * </pre>
- * The metric→degree conversion uses a spherical WGS84 approximation that is
- * adequate for the local extent of a single implicit instance.
+ * The metric→degree conversion uses the WGS84 ellipsoid's tangent-plane
+ * scale at the reference point, which is adequate for the local extent of a
+ * single implicit instance.
  *
  * <p><b>Why pre-transform instead of mesh-side transform:</b> placing the
  * prototype into 4326 before triangulation lets every downstream stage
@@ -143,6 +144,7 @@ public final class ImplicitInstanceTransformer {
         double refLat = ref.getY();
         double refZ = ref.getDimension() == 3 ? ref.getZ() : 0.0;
         double metersPerDegLon = GeoTransform.metersPerDegreeLon(refLat);
+        double metersPerDegLat = GeoTransform.metersPerDegreeLat(refLat);
 
         // Child.copy()'s CopySession shares one clone for rings referenced
         // multiple times in the prototype tree, so the collected list can
@@ -160,7 +162,7 @@ public final class ImplicitInstanceTransformer {
                 double my = m10 * x + m11 * y + m12 * z + m13;
                 double mz = m20 * x + m21 * y + m22 * z + m23;
                 c.setX(refLon + mx / metersPerDegLon)
-                        .setY(refLat + my / GeoTransform.WGS84_METERS_PER_DEGREE_LAT)
+                        .setY(refLat + my / metersPerDegLat)
                         .setZ(refZ + mz);
             }
         }

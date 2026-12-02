@@ -168,7 +168,7 @@ public final class GeometryMeshBuilder {
                 } else {
                     double[] center = mesh.computeCenter();
                     double scaleX = GeoTransform.metersPerDegreeLon(center[1]);
-                    double scaleY = GeoTransform.WGS84_METERS_PER_DEGREE_LAT;
+                    double scaleY = GeoTransform.metersPerDegreeLat(center[1]);
                     mesh.resolveTJunctions(scaleX, scaleY, T_JUNCTION_TOLERANCE_METERS, meshLabel);
                 }
             }
