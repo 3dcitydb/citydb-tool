@@ -6,11 +6,25 @@
 package org.citydb.vis.attribute;
 
 import org.citydb.model.address.Address;
+import org.citydb.model.appearance.Appearance;
+import org.citydb.model.appearance.Color;
+import org.citydb.model.appearance.ParameterizedTexture;
+import org.citydb.model.appearance.SurfaceDataProperty;
+import org.citydb.model.appearance.WrapMode;
+import org.citydb.model.appearance.X3DMaterial;
+import org.citydb.model.common.ExternalFile;
 import org.citydb.model.common.Name;
+import org.citydb.model.common.Namespaces;
 import org.citydb.model.feature.Feature;
+import org.citydb.model.geometry.Coordinate;
+import org.citydb.model.geometry.ImplicitGeometry;
+import org.citydb.model.geometry.Point;
 import org.citydb.model.property.AddressProperty;
+import org.citydb.model.property.AppearanceProperty;
 import org.citydb.model.property.Attribute;
 import org.citydb.model.property.FeatureProperty;
+import org.citydb.model.property.GeometryProperty;
+import org.citydb.model.property.ImplicitGeometryProperty;
 import org.citydb.model.property.PropertyDescriptor;
 import org.citydb.model.property.RelationType;
 import org.citydb.vis.attribute.PathPredicate.Comparison;
@@ -48,6 +62,9 @@ class PathEvaluatorTest {
     private static final Name BUILDING = Name.of("Building", "bldg");
     private static final Name ROOF = Name.of("RoofSurface", "con");
     private static final Name WALL = Name.of("WallSurface", "con");
+    private static final Name SURFACE_DATA = Name.of("surfaceData", Namespaces.APPEARANCE);
+    private static final Name MATERIAL = Name.of("X3DMaterial", Namespaces.APPEARANCE);
+    private static final Name TEXTURE = Name.of("ParameterizedTexture", Namespaces.APPEARANCE);
 
     // ---- path walk ---------------------------------------------------------
 
@@ -154,14 +171,40 @@ class PathEvaluatorTest {
     }
 
     @Test
-    void aPropertyThatOnlyReferencesItsTargetYieldsNothing() {
-        // The referenced feature is not part of this feature's export, so
-        // there is no object to continue on — and it must not count either.
+    void aFeatureThatIsOnlyReferencedYieldsItsObjectIdAndNothingElse() {
+        // The referenced feature is not part of this feature's export; the
+        // reference to it tells its object id and no more.
         Feature building = Feature.of(BUILDING)
-                .addFeature(FeatureProperty.of(Name.of("boundary"), "#ROOF_ELSEWHERE", RelationType.RELATES));
+                .addFeature(FeatureProperty.of(Name.of("related"), "ROOF_ELSEWHERE", RelationType.RELATES))
+                .addFeature(FeatureProperty.of(Name.of("related"), Feature.of(ROOF).setObjectId("ROOF_1"),
+                        RelationType.CONTAINS))
+                .addAddress(AddressProperty.of(Name.of("address"), "ADDRESS_ELSEWHERE"));
 
-        assertEquals(List.of(), evaluate(building, child("boundary"), column("objectid")));
-        assertEquals(List.of(), evaluate(building, child("boundary")));
+        assertEquals(List.of("ROOF_ELSEWHERE", "ROOF_1"), evaluate(building, child("related"), column("objectid")));
+        assertEquals(2, evaluate(building, child("related")).size(), "a reference must be countable");
+        assertEquals(List.of(), evaluate(building, child("related"), column("identifier")));
+        assertEquals(List.of(), evaluate(building, child("related"), child("name")));
+        // Its type is not known: a type filter drops it, the filter for
+        // any feature (a generic attribute cast to ::feature) keeps it.
+        assertEquals(List.of("ROOF_1"), evaluate(building,
+                CompiledPath.Step.child(Name.of("related"), Set.of(ROOF), null), column("objectid")));
+        assertEquals(List.of("ROOF_1"), evaluate(building, child("related"),
+                CompiledPath.Step.featureType(Set.of(ROOF), null), column("objectid")));
+        assertEquals(List.of("ROOF_ELSEWHERE", "ROOF_1"), evaluate(building,
+                CompiledPath.Step.child(Name.of("related"), CompiledPath.ANY_FEATURE, null), column("objectid")));
+        // An address that is only referenced has nothing to read.
+        assertEquals(List.of(), evaluate(building, child("address")));
+    }
+
+    @Test
+    void theFilterForAnyFeatureRejectsAnAttributeOfTheSameName() {
+        Feature building = Feature.of(BUILDING)
+                .addAttribute(Attribute.of(Name.of("link")).setStringValue("not a feature"))
+                .addFeature(FeatureProperty.of(Name.of("link"), Feature.of(ROOF).setObjectId("ROOF_1"),
+                        RelationType.CONTAINS));
+
+        assertEquals(List.of("ROOF_1"), evaluate(building,
+                CompiledPath.Step.child(Name.of("link"), CompiledPath.ANY_FEATURE, null), column("objectid")));
     }
 
     @Test
@@ -175,6 +218,126 @@ class PathEvaluatorTest {
         assertFalse(PathEvaluator.isScalar(roofs.get(0)), "an object is never a cell value");
         assertTrue(PathEvaluator.isScalar("x") && PathEvaluator.isScalar(1L) && PathEvaluator.isScalar(1.5)
                 && PathEvaluator.isScalar(OffsetDateTime.now()));
+    }
+
+    @Test
+    void appearancesAreFollowedToTheirSurfaceDataAndFilteredByKind() {
+        Feature building = Feature.of(BUILDING).addAppearance(appearance("visual", "APP_1"));
+        CompiledPath.Step surfaceData = CompiledPath.Step.child(SURFACE_DATA, null, null);
+
+        assertEquals(List.of("visual"), evaluate(building, child("appearance"), column("theme")));
+        assertEquals(List.of("APP_1"), evaluate(building, child("appearance"), column("objectid")));
+        // Surface data that is only referenced is not part of the appearance.
+        assertEquals(List.of("MAT_1", "TEX_1"), evaluate(building,
+                child("appearance"), surfaceData, column("objectid")));
+        // The kind of surface data merged into the child step, as for
+        // core:appearance.app:surfaceData.app:X3DMaterial.core:objectId ...
+        assertEquals(List.of("MAT_1"), evaluate(building, child("appearance"),
+                CompiledPath.Step.child(SURFACE_DATA, Set.of(MATERIAL), null), column("objectid")));
+        // ... and as a step of its own.
+        assertEquals(List.of("TEX_1"), evaluate(building, child("appearance"), surfaceData,
+                CompiledPath.Step.featureType(Set.of(TEXTURE), null), column("objectid")));
+        assertEquals(List.of(), evaluate(building, child("appearance"), child("surfaceData")),
+                "the name of the surface data step must match with its namespace");
+    }
+
+    @Test
+    void surfaceDataColumnsAreScalarsAndEmptyOnTheOtherKind() {
+        Feature building = Feature.of(BUILDING).addAppearance(appearance("visual", "APP_1"));
+        CompiledPath.Step[] surfaceData = {child("appearance"), CompiledPath.Step.child(SURFACE_DATA, null, null)};
+
+        // One value each: the material columns are empty on the texture
+        // and the texture columns on the material.
+        assertEquals(List.of("#FF000080"), evaluate(building, surfaceData[0], surfaceData[1],
+                column("x3d_diffuse_color")));
+        assertEquals(List.of(0.25), evaluate(building, surfaceData[0], surfaceData[1],
+                column("x3d_transparency")));
+        // A boolean is written the way the PROPERTY table stores one.
+        assertEquals(List.of(1L), evaluate(building, surfaceData[0], surfaceData[1], column("x3d_is_smooth")));
+        assertEquals(List.of(0L), evaluate(building, surfaceData[0], surfaceData[1], column("is_front")));
+        assertEquals(List.of("wrap"), evaluate(building, surfaceData[0], surfaceData[1], column("tex_wrap_mode")));
+        assertEquals(List.of("image/jpeg"), evaluate(building, surfaceData[0], surfaceData[1],
+                column("mime_type")));
+        // The exporter replaces the image URI by the file it writes, so
+        // the column has no reader.
+        assertEquals(List.of(), evaluate(building, surfaceData[0], surfaceData[1], column("image_uri")));
+    }
+
+    @Test
+    void aGeometryPropertyIsCountedAndYieldsItsLodButNeverTheGeometry() {
+        Feature building = Feature.of(BUILDING)
+                .addGeometry(GeometryProperty.of(Name.of("lod2Point"), Point.of(Coordinate.of(1, 2, 3))).setLod(2))
+                .addGeometry(GeometryProperty.of(Name.of("lod2Point"), Point.of(Coordinate.of(4, 5, 6))).setLod(2));
+
+        List<Object> geometries = evaluate(building, child("lod2Point"));
+
+        assertEquals(2, geometries.size(), "geometry properties must be countable");
+        assertTrue(geometries.get(0) instanceof GeometryProperty);
+        assertFalse(PathEvaluator.isScalar(geometries.get(0)));
+        assertEquals(List.of("2", "2"), evaluate(building, child("lod2Point"), column("val_lod")));
+        assertEquals(List.of(), evaluate(building, child("lod3Point")));
+    }
+
+    @Test
+    void anImplicitGeometryIsReadThroughThePropertyThatHoldsIt() {
+        ImplicitGeometry prototype = ImplicitGeometry.of(ExternalFile.of("tree.glb").setMimeType("model/gltf-binary"))
+                .setObjectId("IMPL_1")
+                .addAppearance(appearance("visual", "APP_2"));
+        Feature tree = Feature.of(BUILDING).addImplicitGeometry(
+                ImplicitGeometryProperty.of(Name.of("lod3ImplicitRepresentation"), prototype).setLod(3));
+        CompiledPath.Step implicit = child("lod3ImplicitRepresentation");
+
+        assertEquals(1, evaluate(tree, implicit).size());
+        assertEquals(List.of("3"), evaluate(tree, implicit, column("val_lod")));
+        assertEquals(List.of("IMPL_1"), evaluate(tree, implicit, column("objectid")));
+        assertEquals(List.of("model/gltf-binary"), evaluate(tree, implicit, column("mime_type")));
+        // The appearances of the prototype, down to their surface data.
+        assertEquals(List.of("visual"), evaluate(tree, implicit, child("appearance"), column("theme")));
+        assertEquals(List.of("MAT_1"), evaluate(tree, implicit, child("appearance"),
+                CompiledPath.Step.child(SURFACE_DATA, Set.of(MATERIAL), null), column("objectid")));
+        // A prototype that is only referenced still tells its object id.
+        Feature second = Feature.of(BUILDING).addImplicitGeometry(
+                ImplicitGeometryProperty.asReference(Name.of("lod3ImplicitRepresentation"), prototype).setLod(3));
+        assertEquals(List.of("IMPL_1"), evaluate(second, implicit, column("objectid")));
+        assertEquals(List.of(), evaluate(second, implicit, column("mime_type")));
+        assertEquals(List.of(), evaluate(second, implicit, child("appearance")));
+        // Neither the matrix, which is rewritten for the target reference
+        // system before the feature is written, nor the library file has
+        // a reader.
+        assertEquals(List.of(), evaluate(tree, implicit, column("val_array")));
+        assertEquals(List.of(), evaluate(tree, implicit, column("reference_to_library")));
+    }
+
+    @Test
+    void theArrayOfAnAttributeIsWrittenAsText() {
+        Feature building = Feature.of(BUILDING)
+                .addAttribute(Attribute.of(Name.of("storeyHeights"))
+                        .setArrayValue(org.citydb.model.property.ArrayValue.ofList(List.of(2.5, 3.0)))
+                        .setUom("m"))
+                .addAttribute(Attribute.of(Name.of("noHeights"))
+                        .setArrayValue(org.citydb.model.property.ArrayValue.newInstance()));
+
+        assertEquals(List.of("2.5; 3.0"), evaluate(building, child("storeyHeights"), column("val_array")));
+        assertEquals(List.of("m"), evaluate(building, child("storeyHeights"), column("val_uom")));
+        assertEquals(List.of("2.5; 3.0"), evaluateAutoDetect(building, child("storeyHeights")));
+        // An empty array reads as no value.
+        assertEquals(List.of(), evaluate(building, child("noHeights"), column("val_array")));
+    }
+
+    @Test
+    void aPathYieldsAValueOnlyIfItEndsOnAColumnOrADetectedValue() {
+        PathPredicate always = (source, index) -> true;
+
+        assertTrue(path(child("height"), column("val_double")).yieldsValue());
+        assertTrue(path(column("objectid")).yieldsValue());
+        // A predicate written on the column follows it as a step of its own.
+        assertTrue(path(child("height"), column("val_double"), CompiledPath.Step.self(always)).yieldsValue());
+        assertTrue(new CompiledPath(List.of(child("storeys")), true).yieldsValue());
+        // Sub-features, addresses and complex attributes can only be counted.
+        assertFalse(path(child("boundary")).yieldsValue());
+        assertFalse(path(child("boundary"), CompiledPath.Step.featureType(Set.of(ROOF), null)).yieldsValue());
+        assertFalse(path(child("address"), CompiledPath.Step.self(always)).yieldsValue());
+        assertFalse(path().yieldsValue());
     }
 
     @Test
@@ -386,6 +549,26 @@ class PathEvaluatorTest {
                 .addFeature(boundary(ROOF, "ROOF_1"))
                 .addFeature(boundary(WALL, "WALL_1"))
                 .addFeature(boundary(ROOF, "ROOF_2"));
+    }
+
+    /**
+     * An appearance with a material, a texture and a reference to surface
+     * data held elsewhere (attached in that order).
+     */
+    private static AppearanceProperty appearance(String theme, String objectId) {
+        return AppearanceProperty.of(Name.of("appearance"), Appearance.of(theme)
+                .setObjectId(objectId)
+                .addSurfaceData(SurfaceDataProperty.of(X3DMaterial.newInstance()
+                        .setObjectId("MAT_1")
+                        .setIsFront(false)
+                        .setDiffuseColor(Color.of(255, 0, 0, 128))
+                        .setTransparency(0.25)
+                        .setIsSmooth(true)))
+                .addSurfaceData(SurfaceDataProperty.of(ParameterizedTexture.newInstance()
+                        .setObjectId("TEX_1")
+                        .setWrapMode(WrapMode.WRAP)
+                        .setTextureImage(ExternalFile.of("tex_1.jpg").setMimeType("image/jpeg"))))
+                .addSurfaceData(SurfaceDataProperty.of("#SURFACE_DATA_ELSEWHERE")));
     }
 
     /** Mark an attribute as read from the PROPERTY row with the given id. */

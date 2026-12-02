@@ -5,6 +5,7 @@
 
 package org.citydb.vis.attribute;
 
+import org.citydb.model.common.Name;
 import org.citydb.query.filter.common.Expression;
 import org.citydb.query.filter.common.Sign;
 import org.citydb.query.filter.encoding.FilterParseException;
@@ -15,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -38,7 +40,9 @@ import java.util.regex.Pattern;
  * resolved by {@link PathCompiler}, so it follows the property-reference
  * rules of a {@code --filter} expression. Specific to this grammar are
  * the mapping separator, the aggregate wrapper and the limits on the
- * output column name; a negated path ({@code -con:height}) is rejected.
+ * output column name; a negated path ({@code -con:height}) is rejected,
+ * and so is a path that ends on an object instead of a value unless it
+ * is wrapped in {@code COUNT()}.
  * <p>
  * All errors throw {@link IllegalArgumentException} with a leading
  * "&lt;location&gt;: ..." prefix so the controller can surface where the
@@ -120,8 +124,17 @@ final class AttributeProjectionParser {
         }
 
         try {
-            return new AttributeProjection.Mapping(outputColumn, aggregate,
-                    compiler.compile(parsePath(expression)));
+            Map<Name, CompiledPath> paths = compiler.compile(parsePath(expression));
+            if (aggregate != AttributeProjection.Aggregate.COUNT
+                    && paths.values().stream().noneMatch(CompiledPath::yieldsValue)) {
+                // Such a column would stay empty on every feature.
+                throw new IllegalArgumentException("the property path does not end on a value but on " +
+                        "something that has none of its own, such as a sub-feature, an address, an " +
+                        "appearance, a geometry or a complex attribute. Continue the path to one of its " +
+                        "properties, or wrap it in COUNT() to write how many there are.");
+            }
+
+            return new AttributeProjection.Mapping(outputColumn, aggregate, paths);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(location + ": '" + expression + "': " + e.getMessage(), e);
         }
