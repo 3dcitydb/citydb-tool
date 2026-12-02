@@ -37,16 +37,32 @@ import java.util.Objects;
  *       must hold one value.</li>
  *   <li>Step predicates are a subset: no spatial, temporal, array or SQL
  *       predicates, no arithmetic, no {@code CASEI} / {@code ACCENTI}.</li>
- *   <li>Geometries and {@code core:envelope} are rejected, as is a path
- *       into an appearance or an implicit geometry. A path that ends on
- *       an appearance or implicit-geometry property is accepted but
- *       yields nothing and counts as zero: these have no representation
- *       in an attribute table.</li>
- *   <li>Only what is part of the exported feature can be reached. A
- *       relation that merely references another feature (such as
- *       {@code core:relatedTo} or the members of a city object group)
- *       yields no value, where a filter would join the referenced
- *       feature.</li>
+ *   <li>Only values that fit a table cell can be selected: booleans
+ *       (written as 1 or 0), integers, doubles, strings, timestamps and
+ *       arrays of them (written as text, the elements joined like several
+ *       values are), wherever they are stored — on the feature, an
+ *       attribute, an address, an appearance and its surface data
+ *       ({@code core:appearance.app:theme},
+ *       {@code core:appearance.app:surfaceData.app:X3DMaterial.app:diffuseColor}),
+ *       an implicit geometry or the LoD of a geometry property
+ *       ({@code core:lod2MultiSurface.core:lod}). Geometries and
+ *       {@code core:envelope} are rejected. So are the few values that
+ *       do not arrive as they are stored: {@code app:imageURI},
+ *       {@code core:libraryObject}, {@code app:isGlobal} and the
+ *       {@code core:transformationMatrix} of an implicit geometry, which
+ *       is rewritten for the target reference system.</li>
+ *   <li>A path may end on a property that holds a geometry, an implicit
+ *       geometry or an appearance, as it may end on a sub-feature, an
+ *       address or a complex attribute without a value of its own. It
+ *       then has no value to write and is accepted only inside
+ *       {@code COUNT()}, which counts them.</li>
+ *   <li>Only what is part of the exported feature can be reached. Of a
+ *       feature that a relation merely references (such as
+ *       {@code core:generalizesTo}, {@code core:relatedTo} or the members
+ *       of a city object group) only the object id can be selected
+ *       ({@code grp:groupMember.grp:groupMember.core:objectId}); any other
+ *       property of it, and a type step narrowing it, is rejected, where
+ *       a filter would join the referenced feature.</li>
  *   <li>Predicates are evaluated in memory, not by the database, and
  *       differ from a filter in a few places; see {@link PathPredicate}.</li>
  * </ul>

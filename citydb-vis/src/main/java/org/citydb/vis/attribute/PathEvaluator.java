@@ -6,17 +6,26 @@
 package org.citydb.vis.attribute;
 
 import org.citydb.model.address.Address;
+import org.citydb.model.appearance.Appearance;
+import org.citydb.model.appearance.SurfaceData;
+import org.citydb.model.appearance.SurfaceDataProperty;
 import org.citydb.model.common.Name;
+import org.citydb.model.common.Namespaces;
 import org.citydb.model.feature.Feature;
+import org.citydb.model.geometry.ImplicitGeometry;
 import org.citydb.model.property.AddressProperty;
+import org.citydb.model.property.AppearanceProperty;
 import org.citydb.model.property.Attribute;
 import org.citydb.model.property.FeatureProperty;
+import org.citydb.model.property.GeometryProperty;
+import org.citydb.model.property.ImplicitGeometryProperty;
 import org.citydb.model.property.Property;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Walks a {@link CompiledPath} over the exported in-memory object model.
@@ -29,15 +38,34 @@ import java.util.List;
  *   <li>a property stored in its own {@code PROPERTY} row is a child
  *       property, found by its qualified name;</li>
  *   <li>a feature or address property is followed to the object it holds
- *       inline (a property that only references its target yields
- *       nothing — the target is not part of this feature's export);</li>
+ *       inline. A feature property that only references its target is
+ *       followed to a {@link FeatureReference}, of which only the object
+ *       id can be read — the target is not part of this feature's export;
+ *       an address property that only references its target yields
+ *       nothing;</li>
+ *   <li>an appearance property is followed to its appearance, and from
+ *       there {@code app:surfaceData} to the surface data it holds;</li>
+ *   <li>a geometry or implicit-geometry property is where the path stays:
+ *       it can be counted and its LoD read, an implicit geometry's own
+ *       columns and appearances are reached through it, and the geometry
+ *       is never a value;</li>
  *   <li>a property stored as a column of the same row is read through
  *       {@link ColumnAccessor}.</li>
  * </ul>
  * Stateless and thread-safe.
  */
 final class PathEvaluator {
+    private static final Name SURFACE_DATA = Name.of("surfaceData", Namespaces.APPEARANCE);
+
     private PathEvaluator() {
+    }
+
+    /**
+     * Stands in for a feature that a property only references. The feature
+     * is not part of the export of this one; its object id is all the
+     * reference tells.
+     */
+    record FeatureReference(String objectId) {
     }
 
     /**
@@ -53,9 +81,10 @@ final class PathEvaluator {
      * Each element of the result is either a scalar ({@link Long},
      * {@link Double}, {@link String}, {@link OffsetDateTime}) or — when
      * the path ends on something that has no single value, such as a
-     * sub-feature, an address or a complex attribute — the object itself. Such objects count for {@code COUNT}
-     * and {@code IS NULL} but never compare equal to anything. Rows whose
-     * selected column is empty are dropped.
+     * sub-feature, an address or a complex attribute — the object itself.
+     * Such objects count for {@code COUNT} and {@code IS NULL} but never
+     * compare equal to anything. Rows whose selected column is empty are
+     * dropped.
      */
     static List<Object> evaluate(CompiledPath path, Object root) {
         List<Row> rows = List.of(new Row(root, null));
@@ -104,8 +133,7 @@ final class PathEvaluator {
     private static List<Row> apply(CompiledPath.Step step, Row row) {
         return switch (step.kind()) {
             case CHILD -> children(row.source(), step);
-            case FEATURE_TYPE -> row.source() instanceof Feature feature
-                    && step.featureTypes().contains(feature.getFeatureType())
+            case FEATURE_TYPE -> isOfType(row.source(), step.featureTypes())
                     ? List.of(row)
                     : List.of();
             case COLUMN -> List.of(new Row(row.source(), step.column()));
@@ -113,10 +141,45 @@ final class PathEvaluator {
         };
     }
 
+    /**
+     * Whether a type filter keeps {@code source}. It is matched against
+     * the feature type of a feature and the kind of a surface data object.
+     * Nothing else has a type, so no type filter keeps it — except that
+     * {@link CompiledPath#ANY_FEATURE} keeps a feature that is only
+     * referenced.
+     */
+    private static boolean isOfType(Object source, Set<Name> types) {
+        if (source instanceof Feature feature) {
+            return types.isEmpty() || types.contains(feature.getFeatureType());
+        } else if (source instanceof FeatureReference) {
+            // Its type is not known, so only the filter for any feature.
+            return types.isEmpty();
+        } else if (source instanceof SurfaceData<?> surfaceData) {
+            return types.contains(surfaceData.getName());
+        } else {
+            return false;
+        }
+    }
+
     private static List<Row> children(Object source, CompiledPath.Step step) {
         Name name = step.name();
+        if (source instanceof Appearance appearance) {
+            return SURFACE_DATA.equals(name) ? surfaceData(appearance, step) : List.of();
+        }
+
         List<Property<?>> properties = new ArrayList<>();
-        if (source instanceof Feature feature) {
+        if (source instanceof ImplicitGeometryProperty implicitGeometry) {
+            // The appearances of the prototype; there are none on a
+            // property that only references its implicit geometry. They
+            // are matched by local name: the schema mapping declares the
+            // property as core:appearance, the exporter attaches it as
+            // app:appearance, and an implicit geometry has no other child.
+            implicitGeometry.getObject()
+                    .filter(ImplicitGeometry::hasAppearances)
+                    .ifPresent(object -> object.getAppearances().getAll().stream()
+                            .filter(candidate -> name.getLocalName().equals(candidate.getName().getLocalName()))
+                            .forEach(properties::add));
+        } else if (source instanceof Feature feature) {
             properties.addAll(feature.getPropertiesIf(candidate -> name.equals(candidate.getName())));
         } else if (source instanceof Attribute attribute && attribute.hasProperties()) {
             for (Property<?> property : attribute.getProperties().getAll()) {
@@ -144,25 +207,54 @@ final class PathEvaluator {
         return rows;
     }
 
+    /**
+     * The surface data of an appearance, in the order the exporter read
+     * them. They are held by the appearance itself rather than by named
+     * properties; surface data that is only referenced yields nothing.
+     */
+    private static List<Row> surfaceData(Appearance appearance, CompiledPath.Step step) {
+        if (!appearance.hasSurfaceData()) {
+            return List.of();
+        }
+
+        List<Row> rows = new ArrayList<>();
+        for (SurfaceDataProperty property : appearance.getSurfaceData()) {
+            SurfaceData<?> target = property.getObject().orElse(null);
+            if (target != null && (step.featureTypes() == null || isOfType(target, step.featureTypes()))) {
+                rows.add(new Row(target, null));
+            }
+        }
+
+        return rows;
+    }
+
     private static void addTarget(Property<?> property, CompiledPath.Step step, List<Row> rows) {
         Object target = null;
         if (property instanceof Attribute attribute) {
             target = attribute;
         } else if (property instanceof FeatureProperty featureProperty) {
             target = featureProperty.getObject().orElse(null);
+            if (target == null) {
+                target = featureProperty.getReference().map(FeatureReference::new).orElse(null);
+            }
         } else if (property instanceof AddressProperty addressProperty) {
             target = addressProperty.getObject().orElse(null);
+        } else if (property instanceof AppearanceProperty appearanceProperty) {
+            target = appearanceProperty.getObject();
+        } else if (property instanceof GeometryProperty || property instanceof ImplicitGeometryProperty) {
+            // The row holds columns of its own (the LoD), so the path stays
+            // on the property; the columns of an implicit geometry are read
+            // through it. The geometry itself is never a value.
+            target = property;
         }
 
-        // Geometry, implicit-geometry and appearance properties have no
-        // attribute-table representation and are skipped, as are feature
-        // and address properties that only reference their target.
+        // An address property that only references its target is skipped:
+        // the target is not part of this feature's export.
         if (target == null) {
             return;
         }
 
-        if (step.featureTypes() != null
-                && !(target instanceof Feature feature && step.featureTypes().contains(feature.getFeatureType()))) {
+        if (step.featureTypes() != null && !isOfType(target, step.featureTypes())) {
             return;
         }
 
