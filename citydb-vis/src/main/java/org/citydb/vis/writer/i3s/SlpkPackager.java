@@ -23,6 +23,7 @@ import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
@@ -33,6 +34,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Stream;
 import java.util.zip.CRC32;
 import java.util.zip.GZIPOutputStream;
@@ -81,17 +83,49 @@ public final class SlpkPackager {
             throw new IOException("I3S layer directory not found: " + layerDir);
         }
 
+        // Checked up front: the final move below would silently replace an
+        // empty directory of that name.
+        Path target = targetSlpk.toAbsolutePath();
+        if (Files.isDirectory(target)) {
+            throw new IOException("The target SLPK path is a directory: " + target);
+        }
+
         List<Entry> entries = collectEntries(layerDir);
 
         int nodeCount = countNodes(layerDir.resolve("nodes"));
         String metadata = buildMetadataJson(nodeCount);
 
+        // The archive is written to a temporary file next to the target and
+        // only moved into place once it is complete. An archive that already
+        // exists at the target path therefore survives a failed packaging run
+        // instead of being left truncated. CREATE_NEW (rather than
+        // Files.createTempFile) keeps the default file permissions for the
+        // final archive.
+        Files.createDirectories(target.getParent());
+        Path tempFile = target.resolveSibling("." + target.getFileName() + "."
+                + Long.toHexString(ThreadLocalRandom.current().nextLong()) + ".tmp");
+        boolean moved = false;
+        try {
+            writeArchive(tempFile, metadata, entries);
+            Files.move(tempFile, target, StandardCopyOption.REPLACE_EXISTING);
+            moved = true;
+        } finally {
+            if (!moved) {
+                try {
+                    Files.deleteIfExists(tempFile);
+                } catch (IOException e) {
+                    logger.warn("Failed to remove the incomplete SLPK file {}.", tempFile, e);
+                }
+            }
+        }
+    }
+
+    private static void writeArchive(Path archiveFile, String metadata, List<Entry> entries)
+            throws IOException {
         List<HashRecord> records = new ArrayList<>(entries.size() + 1);
 
-        Files.createDirectories(targetSlpk.getParent());
-        try (OutputStream fileOut = Files.newOutputStream(targetSlpk,
-                StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
-                StandardOpenOption.WRITE);
+        try (OutputStream fileOut = Files.newOutputStream(archiveFile,
+                StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
              CountingOutputStream counting = new CountingOutputStream(fileOut);
              ZipOutputStream zip = new ZipOutputStream(counting)) {
 
