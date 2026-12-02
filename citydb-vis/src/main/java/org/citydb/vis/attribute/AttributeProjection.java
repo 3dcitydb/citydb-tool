@@ -5,55 +5,91 @@
 
 package org.citydb.vis.attribute;
 
+import org.citydb.database.schema.SchemaMapping;
+import org.citydb.model.common.Name;
+
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
  * Declarative whitelist for the per-feature attribute table. Each
  * {@link Mapping} produces ONE output column on the I3S / 3D Tiles
- * attribute table; the column's value is pulled per-feature from one
- * of three logical "tables" backed by the in-memory {@code Feature}
- * model — {@code FEATURE} (first-class fields), {@code ATTRIBUTES}
- * (the attribute tree, with dotted nested paths and per-segment
- * child-scoped predicates), and {@code ADDRESS} (per-feature address
- * records, filterable by another column).
+ * attribute table; the column's value is selected per feature by a CQL2
+ * property reference — the same syntax, with the same name resolution,
+ * as the property references of a {@code --filter} expression:
+ * <pre>
+ *   HEIGHT=con:height
+ *   HEIGHT_UOM=con:height.con:value.core:uom
+ *   STREET=bldg:address[core:city = 'Berlin'].core:street
+ *   ROOF_COUNT=COUNT(core:boundary.con:RoofSurface)
+ * </pre>
+ * A path that yields several values for a feature writes all of them,
+ * joined into one string, unless it is wrapped in {@code FIRST()},
+ * {@code LAST()} or {@code COUNT()}.
  * <p>
- * Modeled on the spreadsheet plugin's balloon template syntax
- * (e.g. {@code OUTPUT_COL:ADDRESS/[FIRST]street[city='Munich']}),
- * adapted to the runtime Feature object rather than SQL tables.
+ * What is shared with a filter is the syntax and the name resolution, not
+ * everything:
+ * <ul>
+ *   <li>The aggregate wrappers are an extension. CQL2 has none, because a
+ *       filter only asks whether some value matches, while a table cell
+ *       must hold one value.</li>
+ *   <li>Step predicates are a subset: no spatial, temporal, array or SQL
+ *       predicates, no arithmetic, no {@code CASEI} / {@code ACCENTI}.</li>
+ *   <li>Geometries and {@code core:envelope} are rejected, as is a path
+ *       into an appearance or an implicit geometry. A path that ends on
+ *       an appearance or implicit-geometry property is accepted but
+ *       yields nothing and counts as zero: these have no representation
+ *       in an attribute table.</li>
+ *   <li>Only what is part of the exported feature can be reached. A
+ *       relation that merely references another feature (such as
+ *       {@code core:relatedTo} or the members of a city object group)
+ *       yields no value, where a filter would join the referenced
+ *       feature.</li>
+ *   <li>Predicates are evaluated in memory, not by the database, and
+ *       differ from a filter in a few places; see {@link PathPredicate}.</li>
+ * </ul>
  * Driven by the {@code --attributes} CLI option or the {@code attributes}
  * list of the JSON config (both parsed by {@link AttributeProjectionParser}
  * via {@code VisFormatOptions.buildAttributeProjection}; the CLI wins when
  * both are given). Consumed per-feature by {@link AttributeEncoder}.
+ * <p>
+ * Immutable once built, so it is safely shared by the writer threads.
  */
 public final class AttributeProjection {
     private final List<Mapping> mappings;
 
-    public AttributeProjection(List<Mapping> mappings) {
+    AttributeProjection(List<Mapping> mappings) {
         this.mappings = List.copyOf(mappings);
     }
 
-    public List<Mapping> mappings() {
-        return mappings;
-    }
-
     /**
-     * Parse picocli-split CLI tokens, one mapping per element. Returns
-     * {@code null} when {@code tokens} is empty so the caller can use
-     * {@code null} as the "no projection installed" sentinel. See
+     * Parse the mapping tokens, one mapping per element, and resolve their
+     * property paths against {@code schemaMapping}. Returns {@code null}
+     * when {@code tokens} is empty so the caller can use {@code null} as
+     * the "no projection installed" sentinel. See
      * {@link AttributeProjectionParser} for the grammar.
-     * <p>
-     * For long mapping lists prefer the JSON config's {@code attributes}
-     * list: picocli {@code @file} expansion tokenizes on whitespace and
-     * quotes, and each resulting token must be a complete
-     * {@code --attributes} argument.
+     *
+     * @throws IllegalArgumentException if a token is malformed, a property
+     *                                  path cannot be resolved, or
+     *                                  {@code schemaMapping} is missing
      */
-    public static AttributeProjection parse(List<String> tokens) {
+    public static AttributeProjection parse(List<String> tokens, SchemaMapping schemaMapping) {
         if (tokens == null || tokens.isEmpty()) {
             return null;
         }
-        return new AttributeProjection(AttributeProjectionParser.parseInline(tokens));
+
+        if (schemaMapping == null) {
+            throw new IllegalArgumentException("attribute mappings can only be resolved against the schema " +
+                    "mapping of a database, but none is available.");
+        }
+
+        return new AttributeProjection(AttributeProjectionParser.parse(tokens, new PathCompiler(schemaMapping)));
+    }
+
+    List<Mapping> mappings() {
+        return mappings;
     }
 
     /**
@@ -67,136 +103,54 @@ public final class AttributeProjection {
         for (Mapping mapping : mappings) {
             names.add(mapping.outputColumn());
         }
+
         return names;
     }
 
     /**
-     * One column on the attribute table: a user-chosen
-     * {@code outputColumn} bound to a {@link Source} that knows how to
-     * pull a value from a {@code Feature}.
+     * One column on the attribute table.
+     *
+     * @param outputColumn the user-chosen column name
+     * @param aggregate    how the values a path yields for one feature are
+     *                     reduced to the single value of a table cell
+     * @param paths        the property path compiled per feature type name;
+     *                     a feature whose type is missing gets no value in
+     *                     this column (the property does not exist for it)
      */
-    public record Mapping(String outputColumn, Source source) {
-        public Mapping {
+    record Mapping(String outputColumn, Aggregate aggregate, Map<Name, CompiledPath> paths) {
+        Mapping {
             Objects.requireNonNull(outputColumn, "outputColumn");
-            Objects.requireNonNull(source, "source");
-        }
-    }
-
-    /**
-     * Sealed root for the three logical tables. Each variant captures
-     * exactly the inputs its evaluator needs — feature-field name,
-     * attribute path with aggregate / predicate, or address field with
-     * aggregate / predicate. Sealing prevents the parser and evaluator
-     * from drifting apart on table-specific options.
-     */
-    public sealed interface Source permits FeatureSource, AttributesSource, AddressSource {
-    }
-
-    /**
-     * {@code FEATURE/<field>}. Single-row source — aggregate and
-     * predicate are rejected at parse time. The {@link FeatureField}
-     * enum is the single source of truth for both the user-facing
-     * name and the per-feature extractor.
-     */
-    public record FeatureSource(FeatureField field) implements Source {
-        public FeatureSource {
-            Objects.requireNonNull(field, "field");
-        }
-    }
-
-    /**
-     * {@code ATTRIBUTES/[AGG]a[k=v].b[k=v].c[::type]}. {@code path} is
-     * one or more {@link PathSegment}s — a localName plus an optional
-     * predicate scoping the segment's own children. {@code aggregate}
-     * defaults to {@link Aggregate#FIRST}. {@code valueType} is the
-     * optional explicit cast applied at the leaf; {@code null} means
-     * "auto-detect" (int → double → string → timestamp → uri → array,
-     * with recursive fall-through into a {@code "value"} sub-attribute).
-     * <p>
-     * Predicate scope is uniform: at any segment {@code X}, the
-     * predicate {@code [k=v]} keeps only those nodes named {@code X}
-     * that carry a child Attribute named {@code k} with value
-     * {@code v}. Composes naturally — multiple predicates along the
-     * path act as independent child-existence filters at each step.
-     */
-    public record AttributesSource(List<PathSegment> path,
-                                   Aggregate aggregate,
-                                   ValueType valueType) implements Source {
-        public AttributesSource {
-            Objects.requireNonNull(path, "path");
             Objects.requireNonNull(aggregate, "aggregate");
-            if (path.isEmpty()) {
-                throw new IllegalArgumentException("AttributesSource path must not be empty.");
-            }
-            path = List.copyOf(path);
+            paths = Map.copyOf(paths);
         }
     }
 
     /**
-     * One step of an {@link AttributesSource} path. {@code localName}
-     * matches an Attribute by its localName at the current level;
-     * {@code predicate} (nullable) is applied immediately after
-     * matching and keeps only those Attributes that carry a child
-     * named {@code predicate.field()} with the predicate's value.
+     * Reduces the values a property path yields for one feature to the
+     * single value of a table cell. A filter never needs this — it only
+     * asks whether <em>some</em> value satisfies a comparison — but a table
+     * cell holds one value. Written as a function around the path, e.g.
+     * {@code COUNT(core:boundary)}.
      */
-    public record PathSegment(String localName, Predicate predicate) {
-        public PathSegment {
-            Objects.requireNonNull(localName, "localName");
-            if (localName.isEmpty()) {
-                throw new IllegalArgumentException("PathSegment localName must not be empty.");
-            }
-        }
-    }
-
-    /**
-     * {@code ADDRESS/[AGG]<field>[k=v]}. {@code field} is the
-     * {@link AddressField} enum constant the parser resolved.
-     * {@code aggregate} defaults to {@link Aggregate#FIRST}.
-     * {@code predicate} is nullable; predicate's {@code field} string
-     * is validated at parse time against {@link AddressField#names()}
-     * and resolved per-row at evaluation time.
-     */
-    public record AddressSource(AddressField field,
-                                Aggregate aggregate,
-                                Predicate predicate) implements Source {
-        public AddressSource {
-            Objects.requireNonNull(field, "field");
-            Objects.requireNonNull(aggregate, "aggregate");
-        }
-    }
-
-    public enum Aggregate {
-        /** First match (default when no bracket given). Null when no rows survive. */
+    enum Aggregate {
+        /**
+         * Every value (default when no aggregate is given), so that nothing
+         * a feature has is dropped without the user asking for it. A single
+         * value keeps its type; several are joined into a {@code "; "}
+         * separated string — which turns a numeric column into a text
+         * column as soon as one feature has more than one value. No value
+         * when the path yields none.
+         */
+        ALL,
+        /** First value. No value when the path yields none. */
         FIRST,
-        /** Last match. Null when no rows survive. */
+        /** Last value. No value when the path yields none. */
         LAST,
-        /** Number of surviving rows as a {@code Long}. Always produces a value (0 included). */
-        COUNT,
-        /** {@code "; "}-joined string of every surviving row's value. Null when no rows survive. */
-        ALL
+        /**
+         * Number of objects or values the path yields, as a {@code Long}.
+         * Zero is a value; unlike the others it also counts sub-features,
+         * addresses and complex attributes, which have no value of their own.
+         */
+        COUNT
     }
-
-    /**
-     * Equality filter. {@code field} is the name of a child Attribute
-     * (ATTRIBUTES — the predicate is scoped to its segment's children)
-     * or another Address column (ADDRESS — the predicate filters
-     * Address rows). {@code value} is one of: {@code String},
-     * {@code Long}, {@code Double}, {@code Boolean}. Any two
-     * {@link Number} values compare via {@code doubleValue()} (so a
-     * {@code Long} literal matches a {@code Double} actual and vice
-     * versa); other classes require exact-class {@code equals}.
-     */
-    public record Predicate(String field, Object value) {
-        public Predicate {
-            Objects.requireNonNull(field, "field");
-            Objects.requireNonNull(value, "value");
-            if (!(value instanceof String || value instanceof Long
-                    || value instanceof Double || value instanceof Boolean)) {
-                throw new IllegalArgumentException(
-                        "Predicate value must be String, Long, Double, or Boolean; got "
-                                + value.getClass().getSimpleName());
-            }
-        }
-    }
-
 }

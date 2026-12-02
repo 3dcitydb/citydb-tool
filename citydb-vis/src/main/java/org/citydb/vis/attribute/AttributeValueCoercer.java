@@ -41,22 +41,22 @@ public class AttributeValueCoercer {
         };
     }
 
-    public static int toInt(Object value) {
+    private static int toInt(Object value) {
         return value instanceof Number n ? n.intValue() : 0;
     }
 
-    public static double toDouble(Object value) {
+    private static double toDouble(Object value) {
         return value instanceof Number n ? n.doubleValue() : Double.NaN;
     }
 
-    public static byte[] toUtf8(Object value) {
+    private static byte[] toUtf8(Object value) {
         if (value == null) {
             return EMPTY;
         }
         return value.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    public static int[] extractInts(List<FeatureData> features, String name) {
+    private static int[] extractInts(List<FeatureData> features, String name) {
         int[] out = new int[features.size()];
         for (int i = 0; i < features.size(); i++) {
             FeatureData fd = features.get(i);
@@ -65,7 +65,7 @@ public class AttributeValueCoercer {
         return out;
     }
 
-    public static double[] extractDoubles(List<FeatureData> features, String name) {
+    private static double[] extractDoubles(List<FeatureData> features, String name) {
         double[] out = new double[features.size()];
         for (int i = 0; i < features.size(); i++) {
             FeatureData fd = features.get(i);
@@ -74,7 +74,7 @@ public class AttributeValueCoercer {
         return out;
     }
 
-    public static byte[][] extractUtf8(List<FeatureData> features, String name) {
+    private static byte[][] extractUtf8(List<FeatureData> features, String name) {
         byte[][] out = new byte[features.size()][];
         for (int i = 0; i < features.size(); i++) {
             FeatureData fd = features.get(i);

@@ -269,7 +269,7 @@ public abstract class VisExportController<T extends VisFormatOptions> implements
         }
 
         try {
-            options.buildAttributeProjection();
+            options.buildAttributeProjection(schemaMapping);
         } catch (VisExportException e) {
             String prefix = Command.hasMatchedOption("--attributes", commandSpec) ?
                     "" :

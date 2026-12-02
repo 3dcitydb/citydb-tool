@@ -5,10 +5,8 @@
 
 package org.citydb.vis.attribute;
 
-import org.citydb.model.address.Address;
 import org.citydb.model.common.Name;
 import org.citydb.model.feature.Feature;
-import org.citydb.model.property.AddressProperty;
 import org.citydb.model.property.ArrayValue;
 import org.citydb.model.property.Attribute;
 import org.citydb.vis.model.AttrField;
@@ -26,22 +24,24 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Evaluation-side companion to {@link AttributeProjectionParserTest}: that test
- * pins the {@code --attributes} grammar, this one pins what the parsed
- * projection actually pulls off a {@code Feature}.
+ * Pins what {@link AttributeEncoder} writes to an attribute-table cell:
+ * the default extraction without a projection, and — with one — how the
+ * values a property path yields are aggregated and typed.
  * <p>
- * Every case is driven through the user-facing grammar
- * ({@link AttributeProjection#parse}) rather than hand-built {@code Source}
- * records, so parser and evaluator are exercised as the one contract the user
- * sees. The failure mode being guarded is silent: a wrong path walk, a
- * mis-scoped predicate or a dropped aggregate produces an empty or wrong
- * attribute cell in the exported I3S / 3D Tiles table, never an error.
+ * The projection cases assemble {@link CompiledPath}s by hand. Resolving a
+ * user-typed path needs the schema mapping of a database, which a unit
+ * test does not have; {@link PathEvaluatorTest} pins the path walk and the
+ * step predicates the same way, and {@code AttributeProjectionRailwaySceneIT}
+ * covers parsing and resolution end to end. The failure mode being guarded
+ * is silent: a dropped aggregate or a mistyped cell produces an empty or
+ * wrong value in the exported I3S / 3D Tiles table, never an error.
  * <p>
  * Also covers the schema side — {@link AttributeEncoder#trackFieldTypes} plus
  * {@link AttributeEncoder#finalizeFields} — where the type-promotion rules
  * decide the binary layout both writers commit to.
  */
 class AttributeEncoderTest {
+    private static final Name BUILDING = Name.of("Building");
 
     // ---- default extraction (no projection) --------------------------------
 
@@ -101,347 +101,168 @@ class AttributeEncoderTest {
         assertTrue(new AttributeEncoder().extractAttributes(Feature.of(Name.of("Building"))).isEmpty());
     }
 
-    // ---- FEATURE table -----------------------------------------------------
+    // ---- projection: aggregates -------------------------------------------
 
     @Test
-    void featureSourceExtractsFirstClassFieldsAndDropsAbsentOnes() {
-        Feature feature = Feature.of(Name.of("Building"))
-                .setObjectId("DEBY_LOD2_4865511")
-                .setIdentifier("urn:uuid:1234")
-                .setCreationDate(OffsetDateTime.of(2019, 5, 6, 7, 8, 9, 0, ZoneOffset.UTC));
-
-        Map<String, Object> values = extract(feature,
-                "gmlid:FEATURE/objectid",
-                "ident:FEATURE/identifier",
-                "created:FEATURE/creationDate",
-                "ended:FEATURE/terminationDate");
-
-        assertEquals("DEBY_LOD2_4865511", values.get("gmlid"));
-        assertEquals("urn:uuid:1234", values.get("ident"));
-        // Temporal fields render to ISO-8601 so both writers see a string.
-        assertEquals("2019-05-06T07:08:09Z", values.get("created"));
-        assertFalse(values.containsKey("ended"), "an absent feature field must drop its column");
-        // Mapping order is the user-typed declaration order.
-        assertEquals(List.of("gmlid", "ident", "created"), List.copyOf(values.keySet()));
-    }
-
-    // ---- ATTRIBUTES: path walk --------------------------------------------
-
-    @Test
-    void dottedPathDescendsThroughChildAttributes() {
-        Feature feature = Feature.of(Name.of("Building"))
-                .addAttribute(attr("energy")
-                        .addProperty(attr("demand")
-                                .addProperty(attr("heating").setDoubleValue(88.5))));
-
-        Map<String, Object> values = extract(feature,
-                "heat:ATTRIBUTES/energy.demand.heating",
-                // A path that leaves the tree partway must yield nothing rather
-                // than falling back to the last surviving level.
-                "gone:ATTRIBUTES/energy.demand.cooling",
-                "deep:ATTRIBUTES/energy.demand.heating.deeper");
-
-        assertEquals(88.5, values.get("heat"));
-        assertFalse(values.containsKey("gone"));
-        assertFalse(values.containsKey("deep"));
-    }
-
-    // ---- ATTRIBUTES: predicates -------------------------------------------
-
-    @Test
-    void predicateKeepsOnlySegmentsCarryingAMatchingChild() {
-        Feature feature = Feature.of(Name.of("Building"))
-                .addAttribute(attr("ref")
-                        .addProperty(attr("scheme").setStringValue("ALKIS"))
-                        .addProperty(attr("value").setStringValue("alkis-id")))
-                .addAttribute(attr("ref")
-                        .addProperty(attr("scheme").setStringValue("INSPIRE"))
-                        .addProperty(attr("value").setStringValue("inspire-id")));
-
-        Map<String, Object> values = extract(feature,
-                "inspire:ATTRIBUTES/ref[scheme='INSPIRE']",
-                "alkis:ATTRIBUTES/ref[scheme='ALKIS']",
-                "none:ATTRIBUTES/ref[scheme='NOPE']");
-
-        // The predicate scopes the segment's own children; the surviving
-        // segment's cell value still comes from the 'value' fallback.
-        assertEquals("inspire-id", values.get("inspire"));
-        assertEquals("alkis-id", values.get("alkis"));
-        assertFalse(values.containsKey("none"));
-    }
-
-    @Test
-    void predicateScansAllSameNamedSiblingsNotJustTheFirst() {
-        // Two 'role' children on one node; only the SECOND satisfies the
-        // predicate. Stopping at the first sibling would silently drop the row.
-        Feature feature = Feature.of(Name.of("Building"))
-                .addAttribute(attr("part")
-                        .addProperty(attr("role").setStringValue("secondary"))
-                        .addProperty(attr("role").setStringValue("primary"))
-                        .addProperty(attr("value").setStringValue("kept")));
-
-        assertEquals("kept", extract(feature, "p:ATTRIBUTES/part[role='primary']").get("p"));
-    }
-
-    @Test
-    void predicateComparesNumbersAcrossLongAndDouble() {
-        Feature feature = Feature.of(Name.of("Building"))
-                .addAttribute(attr("lod")
-                        .addProperty(attr("level").setDoubleValue(2.0))
-                        .addProperty(attr("value").setStringValue("lod2")))
-                .addAttribute(attr("count")
-                        .addProperty(attr("n").setIntValue(3L))
-                        .addProperty(attr("value").setStringValue("three")));
-
-        Map<String, Object> values = extract(feature,
-                // Long literal against a Double actual ...
-                "a:ATTRIBUTES/lod[level=2]",
-                // ... and a Double literal against a Long actual.
-                "b:ATTRIBUTES/count[n=3.0]",
-                // Cross-type numeric equality must not degrade into "any number".
-                "c:ATTRIBUTES/count[n=4]");
-
-        assertEquals("lod2", values.get("a"));
-        assertEquals("three", values.get("b"));
-        assertFalse(values.containsKey("c"));
-    }
-
-    @Test
-    void predicatesComposeIndependentlyAtEachPathSegment() {
-        Feature feature = Feature.of(Name.of("Building"))
-                .addAttribute(attr("survey")
-                        .addProperty(attr("year").setIntValue(2020L))
-                        .addProperty(attr("reading")
-                                .addProperty(attr("unit").setStringValue("kWh"))
-                                .addProperty(attr("value").setDoubleValue(11.0)))
-                        .addProperty(attr("reading")
-                                .addProperty(attr("unit").setStringValue("MWh"))
-                                .addProperty(attr("value").setDoubleValue(0.011))))
-                .addAttribute(attr("survey")
-                        .addProperty(attr("year").setIntValue(2021L))
-                        .addProperty(attr("reading")
-                                .addProperty(attr("unit").setStringValue("kWh"))
-                                .addProperty(attr("value").setDoubleValue(9.5))));
-
-        Map<String, Object> values = extract(feature,
-                "kwh2021:ATTRIBUTES/survey[year=2021].reading[unit='kWh']",
-                "mwh2020:ATTRIBUTES/survey[year=2020].reading[unit='MWh']",
-                // Both predicates individually match some node, but no single
-                // path satisfies them together.
-                "mwh2021:ATTRIBUTES/survey[year=2021].reading[unit='MWh']");
-
-        assertEquals(9.5, values.get("kwh2021"));
-        assertEquals(0.011, values.get("mwh2020"));
-        assertFalse(values.containsKey("mwh2021"));
-    }
-
-    // ---- ATTRIBUTES: aggregates -------------------------------------------
-
-    @Test
-    void aggregatesReduceSurvivingRowsToOneCell() {
-        Feature feature = Feature.of(Name.of("Building"))
+    void aggregatesReduceTheValuesOfAPathToOneCell() {
+        Feature feature = Feature.of(BUILDING)
                 .addAttribute(attr("usage").setStringValue("living"))
                 .addAttribute(attr("usage").setStringValue("office"))
                 .addAttribute(attr("usage").setStringValue("retail"));
+        CompiledPath usage = path(child("usage"), column("val_string"));
 
         Map<String, Object> values = extract(feature,
-                "first:ATTRIBUTES/usage",
-                "explicitFirst:ATTRIBUTES/[FIRST]usage",
-                "last:ATTRIBUTES/[LAST]usage",
-                "count:ATTRIBUTES/[COUNT]usage",
-                "all:ATTRIBUTES/[ALL]usage");
+                mapping("first", AttributeProjection.Aggregate.FIRST, usage),
+                mapping("last", AttributeProjection.Aggregate.LAST, usage),
+                mapping("count", AttributeProjection.Aggregate.COUNT, usage),
+                mapping("all", AttributeProjection.Aggregate.ALL, usage));
 
-        assertEquals("living", values.get("first"), "no bracket must default to FIRST");
-        assertEquals("living", values.get("explicitFirst"));
+        assertEquals("living", values.get("first"));
         assertEquals("retail", values.get("last"));
         assertEquals(3L, values.get("count"));
         assertEquals("living; office; retail", values.get("all"));
+        // Mapping order is the user-typed declaration order.
+        assertEquals(List.of("first", "last", "count", "all"), List.copyOf(values.keySet()));
+    }
+
+    @Test
+    void allKeepsTheTypeOfASingleValueAndJoinsSeveralIntoText() {
+        Feature single = Feature.of(BUILDING)
+                .addAttribute(attr("height").setDoubleValue(12.5));
+        Feature several = Feature.of(BUILDING)
+                .addAttribute(attr("height").setDoubleValue(12.5))
+                .addAttribute(attr("height").setDoubleValue(8.0))
+                .addAttribute(attr("usage").setStringValue("living"))
+                .addAttribute(attr("usage").setStringValue("office"));
+        AttributeEncoder encoder = new AttributeEncoder();
+        encoder.setProjection(new AttributeProjection(List.of(
+                mapping("height", AttributeProjection.Aggregate.ALL, path(child("height"), column("val_double"))),
+                mapping("usage", AttributeProjection.Aggregate.ALL, path(child("usage"), column("val_string"))))));
+
+        // One number stays a number, so a column of single values is numeric.
+        assertEquals(12.5, encoder.extractAttributes(single).get("height"));
+        assertEquals(0, encoder.getJoinedNumbers("height"));
+
+        Map<String, Object> values = encoder.extractAttributes(several);
+        assertEquals("12.5; 8.0", values.get("height"));
+        assertEquals("living; office", values.get("usage"));
+        // Joined numbers turn the whole column into text, which is reported
+        // when the export is done; joined strings change nothing and are not.
+        assertEquals(1, encoder.getJoinedNumbers("height"));
+        assertEquals(0, encoder.getJoinedNumbers("usage"));
     }
 
     @Test
     void countAlwaysYieldsACellWhileOtherAggregatesDropTheColumn() {
-        Feature feature = Feature.of(Name.of("Building"))
+        Feature feature = Feature.of(BUILDING)
                 .addAttribute(attr("usage").setStringValue("living"));
+        CompiledPath absent = path(child("absent"), column("val_string"));
 
         Map<String, Object> values = extract(feature,
-                "missingCount:ATTRIBUTES/[COUNT]absent",
-                "missingAll:ATTRIBUTES/[ALL]absent",
-                "missingFirst:ATTRIBUTES/absent",
-                "missingLast:ATTRIBUTES/[LAST]absent");
+                mapping("missingCount", AttributeProjection.Aggregate.COUNT, absent),
+                mapping("missingAll", AttributeProjection.Aggregate.ALL, absent),
+                mapping("missingFirst", AttributeProjection.Aggregate.FIRST, absent),
+                mapping("missingLast", AttributeProjection.Aggregate.LAST, absent));
 
         // "how many X?" must answer 0 rather than vanishing from the table.
         assertEquals(0L, values.get("missingCount"));
         assertFalse(values.containsKey("missingAll"));
         assertFalse(values.containsKey("missingFirst"));
         assertFalse(values.containsKey("missingLast"));
-
-        // Same on a feature carrying no attribute tree at all.
-        Map<String, Object> bare = extract(Feature.of(Name.of("Building")),
-                "c:ATTRIBUTES/[COUNT]usage", "f:ATTRIBUTES/usage");
-        assertEquals(0L, bare.get("c"));
-        assertFalse(bare.containsKey("f"));
     }
 
     @Test
     void valuelessRowsAreDroppedBeforeAggregation() {
-        // The middle occurrence carries no extractable value: it must not
-        // appear as "null" in the joined string nor inflate the count.
-        Feature feature = Feature.of(Name.of("Building"))
+        // The middle occurrence carries no value in the selected column: it
+        // must not appear as "null" in the joined string nor inflate the count.
+        Feature feature = Feature.of(BUILDING)
                 .addAttribute(attr("usage").setStringValue("living"))
                 .addAttribute(attr("usage"))
                 .addAttribute(attr("usage").setStringValue("office"));
+        CompiledPath usage = path(child("usage"), column("val_string"));
 
         Map<String, Object> values = extract(feature,
-                "all:ATTRIBUTES/[ALL]usage",
-                "count:ATTRIBUTES/[COUNT]usage",
-                "last:ATTRIBUTES/[LAST]usage");
+                mapping("all", AttributeProjection.Aggregate.ALL, usage),
+                mapping("count", AttributeProjection.Aggregate.COUNT, usage),
+                mapping("last", AttributeProjection.Aggregate.LAST, usage));
 
         assertEquals("living; office", values.get("all"));
         assertEquals(2L, values.get("count"));
         assertEquals("office", values.get("last"));
     }
 
-    // ---- ATTRIBUTES: ::type cast ------------------------------------------
+    @Test
+    void objectsWithoutAValueAreCountedButNeverWrittenToACell() {
+        // A path that ends on a complex attribute (no column selected) yields
+        // the attributes themselves. COUNT answers "how many"; the other
+        // aggregates have nothing that fits a table cell.
+        Feature feature = Feature.of(BUILDING)
+                .addAttribute(attr("reference").addProperty(attr("system").setStringValue("A")))
+                .addAttribute(attr("reference").addProperty(attr("system").setStringValue("B")));
+        CompiledPath references = path(child("reference"));
+
+        Map<String, Object> values = extract(feature,
+                mapping("count", AttributeProjection.Aggregate.COUNT, references),
+                mapping("first", AttributeProjection.Aggregate.FIRST, references),
+                mapping("all", AttributeProjection.Aggregate.ALL, references));
+
+        assertEquals(2L, values.get("count"));
+        assertFalse(values.containsKey("first"));
+        assertFalse(values.containsKey("all"), "an object must never be toString()ed into a cell");
+    }
+
+    // ---- projection: feature types and cell values ------------------------
 
     @Test
-    void valueTypeCastPullsExactlyTheNamedSlot() {
-        Feature feature = Feature.of(Name.of("Building"))
-                .addAttribute(attr("roofType")
-                        .setStringValue("1000")
-                        .setCodeSpace("https://example.org/codelists/roof"))
-                .addAttribute(attr("height")
-                        .setDoubleValue(12.5)
-                        .setUom("m"))
-                .addAttribute(attr("blob")
-                        .setGenericContent("<xml/>")
-                        .setGenericContentMimeType("text/xml"))
-                .addAttribute(attr("tags").setArrayValue(ArrayValue.ofLong(List.of(1L, 2L))))
-                .addAttribute(attr("when").setTimeStamp(
+    void aFeatureTypeThePathDoesNotResolveForGetsNoValueNotEvenACount() {
+        // The mapping was compiled for Building only (the property does not
+        // exist on other types). A zero count on a Road would claim the
+        // property was looked at.
+        Feature road = Feature.of(Name.of("Road"))
+                .addAttribute(attr("usage").setStringValue("living"));
+        CompiledPath usage = path(child("usage"), column("val_string"));
+
+        Map<String, Object> values = extract(road,
+                mapping("count", AttributeProjection.Aggregate.COUNT, usage),
+                mapping("first", AttributeProjection.Aggregate.FIRST, usage));
+
+        assertTrue(values.isEmpty());
+    }
+
+    @Test
+    void cellValuesKeepNumbersAndRenderEverythingElseAsText() {
+        Feature feature = Feature.of(BUILDING)
+                .setCreationDate(OffsetDateTime.of(2019, 5, 6, 7, 8, 9, 0, ZoneOffset.UTC))
+                .addAttribute(attr("storeys").setIntValue(4L))
+                .addAttribute(attr("height").setDoubleValue(12.5))
+                .addAttribute(attr("built").setTimeStamp(
                         OffsetDateTime.of(2020, 1, 2, 3, 4, 5, 0, ZoneOffset.UTC)));
 
         Map<String, Object> values = extract(feature,
-                "code:ATTRIBUTES/roofType::string",
-                "codeSpace:ATTRIBUTES/roofType::code",
-                "h:ATTRIBUTES/height::double",
-                "unit:ATTRIBUTES/height::uom",
-                "content:ATTRIBUTES/blob::content",
-                "mime:ATTRIBUTES/blob::mimeType",
-                "tags:ATTRIBUTES/tags::array",
-                "ts:ATTRIBUTES/when::timestamp",
-                // The named slot is empty on this leaf — a cast never falls
-                // back to another slot, so the column drops.
-                "wrongSlot:ATTRIBUTES/roofType::int");
+                mapping("storeys", AttributeProjection.Aggregate.FIRST, path(child("storeys"), column("val_int"))),
+                mapping("height", AttributeProjection.Aggregate.FIRST, path(child("height"), column("val_double"))),
+                mapping("built", AttributeProjection.Aggregate.FIRST, path(child("built"), column("val_timestamp"))),
+                mapping("created", AttributeProjection.Aggregate.FIRST, path(column("creation_date"))),
+                mapping("ended", AttributeProjection.Aggregate.FIRST, path(column("termination_date"))));
 
-        assertEquals("1000", values.get("code"));
-        assertEquals("https://example.org/codelists/roof", values.get("codeSpace"));
-        assertEquals(12.5, values.get("h"));
-        assertEquals("m", values.get("unit"));
-        assertEquals("<xml/>", values.get("content"));
-        assertEquals("text/xml", values.get("mime"));
-        assertEquals("1; 2", values.get("tags"));
-        assertEquals("2020-01-02T03:04:05Z", values.get("ts"),
-                "::timestamp must render the same ISO string as auto-detection");
-        assertFalse(values.containsKey("wrongSlot"));
-    }
-
-    @Test
-    void valueTypeCastDisablesTheValueSubAttributeFallback() {
-        Feature feature = Feature.of(Name.of("Building"))
-                .addAttribute(attr("measure")
-                        .addProperty(attr("value").setDoubleValue(3.25)));
-
-        Map<String, Object> values = extract(feature,
-                "auto:ATTRIBUTES/measure",
-                "cast:ATTRIBUTES/measure::double",
-                // Reaching the nested value explicitly is the supported route.
-                "explicit:ATTRIBUTES/measure.value::double");
-
-        assertEquals(3.25, values.get("auto"));
-        assertFalse(values.containsKey("cast"),
-                "a cast must read the leaf's own slot only — no recursion into 'value'");
-        assertEquals(3.25, values.get("explicit"));
-    }
-
-    // ---- ADDRESS -----------------------------------------------------------
-
-    @Test
-    void addressFieldsAreExtractedAndFilteredByPredicate() {
-        Feature feature = Feature.of(Name.of("Building"))
-                .addAddress(address(Address.newInstance()
-                        .setStreet("Schellingstr.")
-                        .setHouseNumber("24")
-                        .setZipCode("70174")
-                        .setCity("Stuttgart")))
-                .addAddress(address(Address.newInstance()
-                        .setStreet("Marienplatz")
-                        .setHouseNumber("1")
-                        .setCity("Munich")));
-
-        Map<String, Object> values = extract(feature,
-                "street:ADDRESS/street",
-                "lastCity:ADDRESS/[LAST]city",
-                "allStreets:ADDRESS/[ALL]street",
-                "muc:ADDRESS/street[city='Munich']",
-                "zip:ADDRESS/zipCode[city='Munich']",
-                "nowhere:ADDRESS/street[city='Berlin']",
-                "n:ADDRESS/[COUNT]street");
-
-        assertEquals("Schellingstr.", values.get("street"));
-        assertEquals("Munich", values.get("lastCity"));
-        assertEquals("Schellingstr.; Marienplatz", values.get("allStreets"));
-        assertEquals("Marienplatz", values.get("muc"), "the predicate filters address ROWS");
-        // The Munich row has no zip code: the row survives the predicate but
-        // contributes no value, so the column drops.
-        assertFalse(values.containsKey("zip"));
-        assertFalse(values.containsKey("nowhere"));
-        assertEquals(2L, values.get("n"));
-    }
-
-    @Test
-    void addressCountIgnoresRowsWithoutTheProjectedField() {
-        Feature feature = Feature.of(Name.of("Building"))
-                .addAddress(address(Address.newInstance().setStreet("A-Street").setCity("X")))
-                .addAddress(address(Address.newInstance().setCity("X")));
-
-        Map<String, Object> values = extract(feature,
-                "streets:ADDRESS/[COUNT]street",
-                "cities:ADDRESS/[COUNT]city");
-
-        assertEquals(1L, values.get("streets"),
-                "COUNT counts present values, not address rows");
-        assertEquals(2L, values.get("cities"));
-    }
-
-    @Test
-    void addressFreeTextArrayIsJoinedRatherThanToStringed() {
-        Feature feature = Feature.of(Name.of("Building"))
-                .addAddress(address(Address.newInstance()
-                        .setFreeText(ArrayValue.ofString(List.of("c/o Meier", "Rear building")))));
-
-        String text = (String) extract(feature, "ft:ADDRESS/freeText").get("ft");
-
-        assertEquals("c/o Meier; Rear building", text);
-        assertFalse(text.contains("@"), "ArrayValue must never leak ClassName@hashcode");
-    }
-
-    @Test
-    void featureWithoutAddressesYieldsNoAddressColumns() {
-        Map<String, Object> values = extract(Feature.of(Name.of("Building")),
-                "s:ADDRESS/street", "n:ADDRESS/[COUNT]street");
-
-        assertFalse(values.containsKey("s"));
-        assertEquals(0L, values.get("n"));
+        assertEquals(4L, values.get("storeys"));
+        assertEquals(12.5, values.get("height"));
+        // Timestamps stay comparable inside the evaluator and are rendered
+        // to ISO-8601 only when written, so both writers see a string.
+        assertEquals("2020-01-02T03:04:05Z", values.get("built"));
+        assertEquals("2019-05-06T07:08:09Z", values.get("created"));
+        assertFalse(values.containsKey("ended"), "an absent feature field must drop its column");
     }
 
     // ---- static array formatting ------------------------------------------
 
     @Test
     void formatArrayValueReturnsNullForNullAndEmptyArrays() {
-        assertNull(AttributeEncoder.formatArrayValue(null));
-        assertNull(AttributeEncoder.formatArrayValue(ArrayValue.newInstance()),
+        assertNull(ColumnAccessor.formatArrayValue(null));
+        assertNull(ColumnAccessor.formatArrayValue(ArrayValue.newInstance()),
                 "an empty array must read as no value so aggregators drop the row");
         assertEquals("1; 2.5; true; x",
-                AttributeEncoder.formatArrayValue(ArrayValue.ofList(List.of(1L, 2.5, true, "x"))));
+                ColumnAccessor.formatArrayValue(ArrayValue.ofList(List.of(1L, 2.5, true, "x"))));
     }
 
     // ---- schema finalization ----------------------------------------------
@@ -468,10 +289,10 @@ class AttributeEncoderTest {
     @Test
     void projectionPreservesDeclarationOrderAndDropsNeverPopulatedColumns() {
         AttributeEncoder encoder = new AttributeEncoder();
-        encoder.setProjection(AttributeProjection.parse(List.of(
-                "zulu:ATTRIBUTES/z",
-                "typo:ATTRIBUTES/nonexistent",
-                "alpha:ATTRIBUTES/a")));
+        encoder.setProjection(new AttributeProjection(List.of(
+                mapping("zulu", AttributeProjection.Aggregate.FIRST, path(child("z"))),
+                mapping("typo", AttributeProjection.Aggregate.FIRST, path(child("nonexistent"))),
+                mapping("alpha", AttributeProjection.Aggregate.FIRST, path(child("a"))))));
         encoder.trackFieldTypes(Map.of("zulu", "z-value", "alpha", 1L));
 
         // Declaration order wins over alphabetical; 'typo' never produced a
@@ -542,14 +363,29 @@ class AttributeEncoderTest {
         return Attribute.of(Name.of(localName));
     }
 
-    private static AddressProperty address(Address address) {
-        return AddressProperty.of(Name.of("address"), address);
+    private static CompiledPath.Step child(String localName) {
+        return CompiledPath.Step.child(Name.of(localName), null, null);
+    }
+
+    private static CompiledPath.Step column(String column) {
+        return CompiledPath.Step.column(column);
+    }
+
+    private static CompiledPath path(CompiledPath.Step... steps) {
+        return new CompiledPath(List.of(steps), false);
+    }
+
+    /** A mapping whose path is compiled for {@link #BUILDING} only. */
+    private static AttributeProjection.Mapping mapping(String outputColumn,
+                                                       AttributeProjection.Aggregate aggregate,
+                                                       CompiledPath path) {
+        return new AttributeProjection.Mapping(outputColumn, aggregate, Map.of(BUILDING, path));
     }
 
     /** Install the mappings and evaluate them against {@code feature}. */
-    private static Map<String, Object> extract(Feature feature, String... mappings) {
+    private static Map<String, Object> extract(Feature feature, AttributeProjection.Mapping... mappings) {
         AttributeEncoder encoder = new AttributeEncoder();
-        encoder.setProjection(AttributeProjection.parse(List.of(mappings)));
+        encoder.setProjection(new AttributeProjection(List.of(mappings)));
         return encoder.extractAttributes(feature);
     }
 

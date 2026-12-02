@@ -51,8 +51,9 @@ public abstract class VisFormatOptions implements OutputFormatOptions {
     // below. These are what a JSON config file (or the CLI) actually
     // carries; the runtime ObjectStyleRegistry / AttributeProjection are
     // built from them by buildStyleRegistry() / buildAttributeProjection()
-    // and are themselves excluded from serialization (they hold a
-    // SchemaMapping and a sealed-type tree that cannot be round-tripped).
+    // and are themselves excluded from serialization (a registry holding a
+    // SchemaMapping and property paths compiled against one cannot be
+    // round-tripped).
     // Keeping the raw strings in the config gives --default-color /
     // --feature-type-style / --attributes a clean JSON home with full CLI parity.
     private String defaultColor;
@@ -243,19 +244,23 @@ public abstract class VisFormatOptions implements OutputFormatOptions {
     }
 
     /**
-     * Parse {@link #getAttributes} into the runtime {@link #attributeProjection}.
+     * Parse {@link #getAttributes} into the runtime {@link #attributeProjection},
+     * resolving the property paths against the {@link SchemaMapping} of the
+     * target database (the same name resolution a CQL2 filter uses).
      * Call once after the config has been loaded and any CLI override applied;
      * idempotent. {@code null}/empty input yields a {@code null} projection
-     * ("export every top-level attribute"). The thrown message already carries
-     * the parser's {@code --attributes[i]: } location prefix, whether the
-     * tokens came from the CLI or from a config file; the caller adds a
-     * source note only for config-file input.
+     * ("export every top-level attribute") and needs no schema mapping. The
+     * message thrown for a bad mapping already carries the parser's
+     * {@code --attributes[i]: } location prefix, whether the tokens came from
+     * the CLI or from a config file; the caller adds a source note only for
+     * config-file input.
      *
      * @throws VisExportException if an attribute mapping token cannot be parsed
+     *                            or its property path cannot be resolved
      */
-    public void buildAttributeProjection() throws VisExportException {
+    public void buildAttributeProjection(SchemaMapping schemaMapping) throws VisExportException {
         try {
-            attributeProjection = AttributeProjection.parse(attributes);
+            attributeProjection = AttributeProjection.parse(attributes, schemaMapping);
         } catch (IllegalArgumentException e) {
             throw new VisExportException(e.getMessage(), e);
         }

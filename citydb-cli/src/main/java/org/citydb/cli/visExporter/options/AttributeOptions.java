@@ -11,43 +11,49 @@ import picocli.CommandLine;
 import java.util.List;
 
 public class AttributeOptions implements Option {
-    @CommandLine.Option(names = "--attributes", split = ",", paramLabel = "<col:src>",
+    @CommandLine.Option(names = "--attributes", split = ",", paramLabel = "<col=path>",
             description = "Declarative whitelist of columns to emit on the per-feature " +
                     "attribute table. Each comma-separated entry has the form " +
-                    "'<output_col>:<source>'. <source> is '<TABLE>/[<AGG>]<col_path>' where " +
-                    "TABLE is FEATURE, ATTRIBUTES, or ADDRESS; AGG (optional, ATTRIBUTES/ADDRESS " +
-                    "only, defaults to FIRST) " +
-                    "is FIRST/LAST/COUNT/ALL. For FEATURE, <col_path> is a single field name. " +
-                    "For ADDRESS, <col_path> is a single field optionally followed by " +
-                    "'[<field>=<value>]' to filter address rows. For ATTRIBUTES, <col_path> is a " +
-                    "dotted chain of localName segments where any segment may carry its own " +
-                    "'[<field>=<value>]' predicate keeping only nodes whose child <field> equals " +
-                    "<value>. Predicate <value> is a quoted string ('Munich'), integer, decimal, " +
-                    "or boolean (true/false). ATTRIBUTES paths may end with '::<type>' to force " +
-                    "the leaf value extraction to a specific Attribute value type — one of " +
-                    "'int', 'double', 'string', 'timestamp', 'uri', 'array' (\"; \"-joined " +
-                    "ArrayValue elements), or one of the metadata-side casts: 'code' " +
-                    "(codeSpace URI of a CityGML coded value), 'uom' (unit of measure), " +
-                    "'content' (generic content blob), 'mimeType' (mime type of the generic " +
-                    "content). Without a cast the encoder auto-detects the present " +
-                    "value type (int → double → string → timestamp → uri → array, with " +
-                    "fallback into a 'value' sub-attribute). Examples: " +
-                    "'OBJECTID:FEATURE/objectid', 'HEIGHT:ATTRIBUTES/measuredHeight', " +
-                    "'CITY:ADDRESS/[FIRST]city', 'STREET:ADDRESS/[FIRST]street', " +
-                    "'HOUSE_NUMBER:ADDRESS/[FIRST]houseNumber', " +
-                    "'TARGET_RESOURCE:ATTRIBUTES/[FIRST]externalReference::uri'. " +
-                    "For long lists prefer the 'attributes' list of the JSON config file. " +
-                    "Case rules: TABLE, AGG, the '::type' cast, and " +
-                    "FEATURE / ADDRESS field names are all case-insensitive; ATTRIBUTES path " +
-                    "segments are case-sensitive (they match XML localNames literally). " +
-                    "Without this option, every top-level attribute is exported " +
-                    "(default behaviour).")
+                    "'<output_col>=<path>', where <path> is a CQL2 property reference, " +
+                    "written and resolved as in --filter: names with namespace alias " +
+                    "('con:height'), dot-separated paths into complex attributes, " +
+                    "sub-features and addresses ('con:height.con:status', " +
+                    "'bldg:address.core:street', 'core:boundary.con:RoofSurface.core:objectId'), " +
+                    "conditions in square brackets on any step " +
+                    "('bldg:address[core:city = 'Berlin'].core:street'), a position " +
+                    "('bldg:function[2]') and '::<type>' casts on generic attributes " +
+                    "('gen:storeys::int'). A complex attribute with a value yields that value " +
+                    "('con:height' is the height in 'con:height.con:value'); unit and code space " +
+                    "are sub-properties ('con:height.con:value.core:uom', " +
+                    "'core:name.core:codeSpace'). A generic attribute without a cast yields " +
+                    "whatever value it stores. A path is resolved for each feature type " +
+                    "separately; the column stays empty for feature types it does not apply to, " +
+                    "and it is an error if it applies to none. Prefer names with a namespace " +
+                    "alias: an unprefixed name that matches no property is silently taken as a " +
+                    "generic attribute. If a path yields several values for a feature, all of " +
+                    "them are written, joined by '; ' into one text value. A numeric column " +
+                    "therefore becomes a text column as soon as one feature has several values " +
+                    "(a warning names such columns). Wrap the path in FIRST() or LAST() to keep " +
+                    "a single value, or in COUNT() to write their number " +
+                    "('ROOFS=COUNT(core:boundary.con:RoofSurface)'). Step conditions support " +
+                    "comparisons, AND/OR/NOT, IS [NOT] NULL, [NOT] LIKE, [NOT] IN, [NOT] BETWEEN " +
+                    "and INDEX(); spatial and temporal predicates, arithmetic and the string " +
+                    "functions of --filter are not available. Only what belongs to the exported " +
+                    "feature can be selected: a relation that merely references another feature " +
+                    "(such as core:relatedTo) yields no value. Examples: 'GMLID=core:objectId', " +
+                    "'HEIGHT=con:height', " +
+                    "'STREET=bldg:address.core:street', 'MAIN_FUNCTION=FIRST(bldg:function)'. " +
+                    "Entries that contain a comma (such as an IN list) cannot be passed on the " +
+                    "command line; use the 'attributes' list of the JSON config file for those " +
+                    "and for long lists. Without this option, every top-level attribute is " +
+                    "exported (default behaviour). The column names featureType, OID and OBJECTID " +
+                    "are reserved: every attribute table already has them.")
     private List<String> attributes;
 
     /**
      * Raw mapping tokens from {@code --attributes}, already comma-split
      * by picocli. The controller copies them onto the format options,
-     * whose {@code buildAttributeProjection()} parses them. Empty
+     * whose {@code buildAttributeProjection(SchemaMapping)} parses them. Empty
      * list when the option was not provided.
      */
     public List<String> getAttributes() {
