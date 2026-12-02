@@ -21,11 +21,17 @@ import org.citydb.vis.util.GeoTransform;
  * and pick-ray broad-phase.
  * <p>
  * For EPSG:4326 the center is in (longitude, latitude, altitude) but
- * sizes and radii are in meters. Degree-to-meter conversion uses the WGS84
- * ellipsoid's tangent-plane scale at the box center
- * ({@link GeoTransform#metersPerDegreeLat} / {@link GeoTransform#metersPerDegreeLon}).
+ * sizes and radii are in meters. The MBS radius converts the AABB's
+ * half-widths with the WGS84 ellipsoid's tangent-plane scale at the box
+ * center ({@link GeoTransform#metersPerDegreeLat} /
+ * {@link GeoTransform#metersPerDegreeLon}); it only feeds the geometric
+ * error, where the curvature it ignores is irrelevant. The OBB half-sizes
+ * are measured exactly, see {@link #toObbHalfSize()}.
  */
 public class BoundingVolume {
+    // Relative enlargement of the measured OBB half-sizes; see toObbHalfSize.
+    private static final double OBB_MARGIN = 1 + 1e-6;
+
     // Source AABB (degrees for X/Y, meters for Z)
     private final double minX, minY, minZ;
     private final double maxX, maxY, maxZ;
@@ -93,15 +99,61 @@ public class BoundingVolume {
     }
 
     /**
-     * OBB half-size in meters along the OBB's local axes (east, north, up).
-     * Since the box is axis-aligned in geographic coordinates, half-extents
-     * are simply the AABB half-widths converted from degrees to meters.
+     * OBB half-size in meters along the OBB's local axes (east, north, up
+     * at {@link #toObbCenter()}), large enough for the box to contain the
+     * whole geographic AABB.
+     * <p>
+     * The AABB is a curved patch of the ellipsoid, not a flat box: seen from
+     * the tangent plane at its center, its corners sink below the plane by
+     * the sagitta d²/2R, and its parallels bend towards the pole. Converting
+     * the half-widths from degrees to meters at the center ignores both and
+     * leaves the far parts of a large node outside the box (by meters for a
+     * node 10 km across), where clients cull or fail to pick them.
+     * <p>
+     * The half-sizes are therefore measured: the eight corners of the AABB
+     * are converted exactly into the box's own frame, and the largest
+     * absolute coordinate per axis is taken. The center stays where it is —
+     * the node's vertices are stored relative to it — so the box is
+     * symmetric, and for a symmetric box the corners hold every extreme:
+     * east is largest at the corners nearest the equator, north at the
+     * pole-side corners, down at the bottom corners. The AABB does reach
+     * further than its corners in two places, at the top center and at the
+     * midpoint of the equator-side edge (whose ends bend back), but in both
+     * the opposite side reaches further still, so the symmetric box covers
+     * them — with some slack at the top. The one exception is a box that
+     * crosses the equator: it is widest on the equator itself, which is
+     * therefore measured as well.
      */
     public double[] toObbHalfSize() {
-        double halfX = (maxX - minX) / 2 * GeoTransform.metersPerDegreeLon(centerY);
-        double halfY = (maxY - minY) / 2 * GeoTransform.metersPerDegreeLat(centerY);
-        double halfZ = (maxZ - minZ) / 2;
-        return new double[]{halfX, halfY, halfZ};
+        GeoTransform.EnuBasis basis = GeoTransform.EnuBasis.at(centerX, centerY);
+        double[] center = GeoTransform.geodeticToEcef(centerX, centerY, centerZ);
+        double[] lons = {minX, maxX};
+        double[] lats = minY < 0 && maxY > 0
+                ? new double[]{minY, 0, maxY}
+                : new double[]{minY, maxY};
+        double[] heights = {minZ, maxZ};
+
+        double[] half = new double[3];
+        double[] enu = new double[3];
+        for (double lon : lons) {
+            for (double lat : lats) {
+                for (double height : heights) {
+                    double[] ecef = GeoTransform.geodeticToEcef(lon, lat, height);
+                    basis.rotateEcefToEnu(ecef[0] - center[0], ecef[1] - center[1],
+                            ecef[2] - center[2], enu);
+                    for (int axis = 0; axis < 3; axis++) {
+                        half[axis] = Math.max(half[axis], Math.abs(enu[axis]));
+                    }
+                }
+            }
+        }
+
+        // Margin against rounding, and for the little the ellipsoid's
+        // flattening shifts the extremes off the measured points.
+        for (int axis = 0; axis < 3; axis++) {
+            half[axis] *= OBB_MARGIN;
+        }
+        return half;
     }
 
     /**
