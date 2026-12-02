@@ -143,6 +143,26 @@ abstract class AbstractSyntheticSceneExportTest {
      */
     Path runExport(Path tempDir, IOAdapter ioAdapter, OutputFormatOptions formatOptions,
                    String fileExtension) throws Exception {
+        Path outputDir = export(tempDir, ioAdapter, formatOptions, fileExtension);
+
+        // write() also returns true for features the writer silently drops (no
+        // geometry), so "all writes returned true" alone proves nothing — the
+        // subclasses assert the actual output tree.
+        Path sceneDir = outputDir.resolve(SCENE_NAME);
+        assertTrue(Files.isDirectory(sceneDir),
+                "Writer produced no scene directory at " + sceneDir);
+        return sceneDir;
+    }
+
+    /**
+     * Like {@link #runExport}, but without any expectation about what the
+     * export leaves behind: returns the output directory
+     * ({@code <tempDir>/out}) the scene was written to under the name
+     * {@code SCENE_NAME + fileExtension}. For exports that do not produce a
+     * scene directory (SLPK).
+     */
+    Path export(Path tempDir, IOAdapter ioAdapter, OutputFormatOptions formatOptions,
+                String fileExtension) throws Exception {
         // The writer wipes its whole temp directory on close
         // (VisExportStores.close -> deleteDirectoryTree), so the output tree must
         // stay strictly outside it — exactly as the CLI controller arranges it.
@@ -178,13 +198,7 @@ abstract class AbstractSyntheticSceneExportTest {
             }
         }
 
-        // write() also returns true for features the writer silently drops (no
-        // geometry), so "all writes returned true" alone proves nothing — the
-        // subclasses assert the actual output tree.
-        Path sceneDir = outputDir.resolve(SCENE_NAME);
-        assertTrue(Files.isDirectory(sceneDir),
-                "Writer produced no scene directory at " + sceneDir);
-        return sceneDir;
+        return outputDir;
     }
 
     // ---- scene fixture ------------------------------------------------------
