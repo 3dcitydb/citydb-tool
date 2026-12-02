@@ -80,12 +80,13 @@ class RailwaySceneI3SExportIT extends AbstractRailwaySceneExportIT {
         Path sceneDir = runExport(tempDir, new I3SAdapter(),
                 new I3SFormatOptions().setSlpk(true), ".slpk");
 
-        // The writer packages <out>/railway into <out>/railway.slpk and removes
-        // the intermediate folder.
+        // The writer stages the I3S folder structure in a private intermediate
+        // folder, packages it into <out>/railway.slpk and removes the staging
+        // folder again; <out>/railway is never created.
         Path slpkFile = sceneDir.resolveSibling(SCENE_NAME + ".slpk");
         assertTrue(Files.isRegularFile(slpkFile), "Missing SLPK archive: " + slpkFile);
         assertTrue(Files.notExists(sceneDir),
-                "Intermediate I3S folder must be removed after packaging.");
+                "An SLPK export must not create a folder named after the archive.");
 
         // Structural spot checks; the packaging contract itself (path
         // remapping, STORED entries, gzip payloads, hash index byte ranges) is

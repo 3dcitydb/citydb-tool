@@ -26,6 +26,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -216,6 +218,40 @@ class SlpkPackagerTest {
     void missingLayerDirectoryIsRejected(@TempDir Path tempDir) {
         assertThrows(IOException.class, () -> SlpkPackager.pack(
                 tempDir.resolve("empty-scene"), tempDir.resolve("out.slpk")));
+    }
+
+    /**
+     * A packaging run that fails half-way must leave an archive that already
+     * exists at the target path exactly as it was, and no partial file next to
+     * it. The failure is provoked with two texture files that remap to the
+     * same archive path ({@code textures/0} gains {@code .jpg}), which the ZIP
+     * stream rejects as a duplicate entry after earlier entries were written.
+     */
+    @Test
+    void failedPackagingKeepsExistingArchive(@TempDir Path tempDir) throws IOException {
+        Path slpk = pack(tempDir);
+        byte[] before = Files.readAllBytes(slpk);
+
+        Path scene = tempDir.resolve("scene");
+        write(scene.resolve("layers/0/nodes/2/textures/0.jpg"), TEXTURE_BYTES);
+        assertThrows(IOException.class, () -> SlpkPackager.pack(scene, slpk));
+
+        assertArrayEquals(before, Files.readAllBytes(slpk), "existing archive was modified");
+        try (Stream<Path> files = Files.list(tempDir)) {
+            assertEquals(Set.of("scene", "out.slpk"),
+                    files.map(p -> p.getFileName().toString()).collect(Collectors.toSet()),
+                    "partial archive left behind");
+        }
+    }
+
+    @Test
+    void directoryAtTargetPathIsRejected(@TempDir Path tempDir) throws IOException {
+        Path slpk = pack(tempDir);
+        Path directory = Files.createDirectory(tempDir.resolve("dir.slpk"));
+
+        assertThrows(IOException.class, () -> SlpkPackager.pack(tempDir.resolve("scene"), directory));
+        assertTrue(Files.isDirectory(directory), "directory at the target path was replaced");
+        assertTrue(Files.isRegularFile(slpk));
     }
 
     // ---- fixture -----------------------------------------------------------

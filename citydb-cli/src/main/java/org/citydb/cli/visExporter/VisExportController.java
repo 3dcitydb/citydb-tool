@@ -47,7 +47,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.Comparator;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 
 public abstract class VisExportController<T extends VisFormatOptions> implements Command {
     @CommandLine.Option(names = {"-o", "--output"}, required = true, paramLabel = "<file>",
@@ -120,6 +122,32 @@ public abstract class VisExportController<T extends VisFormatOptions> implements
      * {@link #preprocess}, it sees config-supplied values.
      */
     protected void applyAdditionalFormatOptions(T options) throws ExecutionException {
+    }
+
+    /**
+     * File extension (with or without the leading dot) appended to an output
+     * path given without one, or {@code null} to leave such a path untouched. Defaults
+     * to the first extension registered for the writer's {@link IOAdapter};
+     * subclasses override it when the merged format options select a
+     * different container.
+     */
+    protected String getDefaultFileExtension(IOAdapterManager ioManager, IOAdapter ioAdapter,
+                                             OutputFormatOptions formatOptions) {
+        return ioManager.getFileExtensions(ioAdapter).stream()
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * Where the export ends up, for the log. The writers produce a folder
+     * named after the output file without its extension, so that is the
+     * default; subclasses override it when the merged format options make the
+     * writer produce the output file itself.
+     */
+    protected Path getOutputLocation(Path outputFile, OutputFormatOptions formatOptions) {
+        String name = outputFile.getFileName().toString();
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? outputFile.resolveSibling(name.substring(0, dot)) : outputFile;
     }
 
     /**
@@ -300,18 +328,25 @@ public abstract class VisExportController<T extends VisFormatOptions> implements
         IOAdapterManager ioManager = helper.getIOAdapterManager();
         IOAdapter ioAdapter = getIOAdapter(ioManager);
         OutputFileBuilder builder = OutputFileBuilder.newInstance()
-                .tempDirectory(helper.resolveAgainstWorkingDir(tempDirectory))
-                .defaultFileExtension(ioManager.getFileExtensions(ioAdapter).stream()
-                        .findFirst()
-                        .orElse(null));
+                .tempDirectory(helper.resolveAgainstWorkingDir(tempDirectory));
 
         DatabaseAdapter databaseAdapter = helper.connect(connectionOptions);
         VisExportOptions exportOptions = getExportOptions();
         WriteOptions writeOptions = getWriteOptions(databaseAdapter);
         SchemaMapping schemaMapping = databaseAdapter.getSchemaAdapter().getSchemaMapping();
-        writeOptions.getFormatOptions().set(getFormatOptions(writeOptions.getFormatOptions(), schemaMapping));
+        OutputFormatOptions formatOptions = getFormatOptions(writeOptions.getFormatOptions(), schemaMapping);
+        writeOptions.getFormatOptions().set(formatOptions);
+        // Resolved after the format options: the extension appended to an
+        // output path without one can depend on them (I3S folder vs. SLPK).
+        builder.defaultFileExtension(getDefaultFileExtension(ioManager, ioAdapter, formatOptions));
 
         helper.logIndexStatus(Level.INFO, databaseAdapter);
+
+        // Everything that can still fail without the writer is done before
+        // the temp directory below is created, so a failure here leaves
+        // nothing behind.
+        configureTextureBuckets(exportOptions, databaseAdapter);
+        Query query = getQuery(exportOptions);
 
         // Pre-create a unique temp directory shared by the DB exporter and the
         // VisWriter stores. The DB exporter's OutputFile is rooted here (see
@@ -337,22 +372,21 @@ public abstract class VisExportController<T extends VisFormatOptions> implements
         }
         writeOptions.setTempDirectory(tempDir);
 
-        configureTextureBuckets(exportOptions, databaseAdapter);
-
-        Query query = getQuery(exportOptions);
         FeatureStatistics statistics = new FeatureStatistics(databaseAdapter);
         AtomicLong counter = new AtomicLong();
 
+        // The writer removes the temp directory when it is closed. Until it
+        // exists nobody else does, so a writer that could not be created
+        // (e.g., rejected output path) must not leave the directory behind.
+        boolean writerCreated = false;
         try (OutputFile output = builder.newOutputFile(file);
              FeatureWriter writer = ioAdapter.createWriter(output, writeOptions)) {
+            writerCreated = true;
             Exporter exporter = Exporter.newInstance();
 
-            Path outputPath = output.getFile();
-            String name = outputPath.getFileName().toString();
-            int dot = name.lastIndexOf('.');
             logger.info("Exporting to {} file {}.",
                     ioManager.getFileFormat(ioAdapter),
-                    dot > 0 ? outputPath.resolveSibling(name.substring(0, dot)) : outputPath);
+                    getOutputLocation(output.getFile(), formatOptions));
 
             QueryExecutor executor = helper.getQueryExecutor(query,
                     SqlBuildOptions.defaults().omitDistinct(true),
@@ -399,6 +433,10 @@ public abstract class VisExportController<T extends VisFormatOptions> implements
             logger.warn("Database export aborted due to an error.");
             throw new ExecutionException("A fatal error has occurred during export.", e);
         } finally {
+            if (!writerCreated) {
+                deleteTempDirectory(tempDir);
+            }
+
             if (!statistics.isEmpty()) {
                 logger.info("Export summary:");
                 statistics.logFeatureSummary(Level.INFO);
@@ -408,6 +446,20 @@ public abstract class VisExportController<T extends VisFormatOptions> implements
         }
 
         return shouldRun;
+    }
+
+    /**
+     * Best-effort removal of the per-run temp directory and whatever a
+     * failed writer construction may already have put into it.
+     */
+    private void deleteTempDirectory(Path tempDir) {
+        try (Stream<Path> paths = Files.walk(tempDir)) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(path);
+            }
+        } catch (IOException e) {
+            logger.warn("Failed to remove the temp directory {}.", tempDir, e);
+        }
     }
 
     protected VisExportOptions getExportOptions() throws ExecutionException {

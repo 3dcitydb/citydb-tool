@@ -5,7 +5,10 @@
 
 package org.citydb.vis.writer;
 
+import org.citydb.core.file.output.RegularOutputFile;
 import org.citydb.core.json.Json;
+import org.citydb.io.writer.WriteException;
+import org.citydb.io.writer.WriteOptions;
 import org.citydb.vis.I3SAdapter;
 import org.citydb.vis.options.I3SFormatOptions;
 import org.junit.jupiter.api.Test;
@@ -22,10 +25,12 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -127,6 +132,69 @@ class SyntheticSceneI3SExportTest extends AbstractSyntheticSceneExportTest {
         assertFalse(texturedNodes.isEmpty(),
                 "No node carries a written texture although the scene is textured — "
                         + "the atlas chain fell back to untextured rendering.");
+    }
+
+    /**
+     * An SLPK export only needs the I3S folder structure as an intermediate
+     * product and deletes it after packaging. A folder that happens to carry
+     * the SLPK's base name ({@code scene.slpk} next to {@code scene/}) is the
+     * user's own data: it must neither be written into nor deleted.
+     */
+    @Test
+    void slpkExportLeavesExistingSiblingFolderUntouched(@TempDir Path tempDir) throws Exception {
+        // export writes to <tempDir>/out/<SCENE_NAME>.slpk.
+        Path outputDir = Files.createDirectories(tempDir.resolve("out"));
+        Path userDir = Files.createDirectories(outputDir.resolve(SCENE_NAME).resolve("sub"));
+        Path userFile = userDir.resolve("keep.txt");
+        Files.writeString(userFile, "user data");
+
+        // export rather than runExport: the latter asserts that a scene
+        // directory exists, which would hide the assertions below.
+        export(tempDir, new I3SAdapter(), new I3SFormatOptions().setSlpk(true), ".slpk");
+
+        Path slpkFile = outputDir.resolve(SCENE_NAME + ".slpk");
+        assertTrue(isNonEmpty(slpkFile), "Missing SLPK archive: " + slpkFile);
+        assertTrue(Files.isRegularFile(userFile), "SLPK export deleted a pre-existing user file.");
+        assertEquals("user data", Files.readString(userFile));
+
+        // Nothing but the archive and the untouched user folder may remain:
+        // no scene layer written into the user folder, no staging folder left.
+        assertFalse(Files.exists(outputDir.resolve(SCENE_NAME).resolve("layers")),
+                "SLPK export wrote its intermediate scene layer into a pre-existing folder.");
+        try (Stream<Path> entries = Files.list(outputDir)) {
+            assertEquals(Set.of(SCENE_NAME, SCENE_NAME + ".slpk"),
+                    entries.map(entry -> entry.getFileName().toString()).collect(Collectors.toSet()),
+                    "Unexpected entries left next to the SLPK archive.");
+        }
+    }
+
+    /**
+     * The archive is written last, so a target path that is a directory must
+     * be rejected when the writer is created — before any feature is
+     * processed and before the writer allocates anything on disk.
+     */
+    @Test
+    void slpkExportRejectsDirectoryTargetUpFront(@TempDir Path tempDir) throws Exception {
+        Path outputDir = Files.createDirectories(tempDir.resolve("out"));
+        Path workDir = Files.createDirectories(tempDir.resolve("work"));
+        Path target = Files.createDirectory(outputDir.resolve(SCENE_NAME + ".slpk"));
+
+        WriteOptions writeOptions = new WriteOptions();
+        writeOptions.setTempDirectory(workDir);
+        writeOptions.getFormatOptions().set(new I3SFormatOptions().setSlpk(true));
+
+        I3SAdapter adapter = new I3SAdapter();
+        adapter.initialize(getClass().getClassLoader());
+        assertThrows(WriteException.class,
+                () -> adapter.createWriter(new RegularOutputFile(target), writeOptions));
+
+        assertTrue(Files.isDirectory(target), "The directory at the target path was removed.");
+        for (Path dir : List.of(outputDir, workDir, target)) {
+            try (Stream<Path> entries = Files.list(dir)) {
+                assertEquals(dir.equals(outputDir) ? 1 : 0, entries.count(),
+                        "Rejected export left files behind in " + dir);
+            }
+        }
     }
 
     @Test

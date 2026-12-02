@@ -31,6 +31,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -63,7 +64,7 @@ import java.util.Set;
 public class I3SWriter extends VisWriter {
     private static final int EPSG_4326 = 4326;
 
-    private final Logger logger = LoggerFactory.getLogger(I3SWriter.class);
+    private static final Logger logger = LoggerFactory.getLogger(I3SWriter.class);
     private final I3SAttributeEncoder i3sAttributeEncoder;
     private final I3SGeometryEncoder geometryEncoder;
     private final I3SJsonSerializer jsonSerializer;
@@ -79,10 +80,53 @@ public class I3SWriter extends VisWriter {
                       I3SFormatOptions formatOptions,
                       I3SAttributeEncoder attributeEncoder,
                       WriteOptions writeOptions) throws WriteException {
-        super(outputFile, formatOptions, attributeEncoder, writeOptions);
+        super(validateSlpkTarget(outputFile, formatOptions), formatOptions, attributeEncoder, writeOptions);
         this.i3sAttributeEncoder = attributeEncoder;
         this.geometryEncoder = new I3SGeometryEncoder();
         this.jsonSerializer = new I3SJsonSerializer();
+    }
+
+    /**
+     * Check the target of an SLPK export before any work is done: the archive
+     * is only written at the very end, after the whole scene has been
+     * exported, so a target that cannot work would otherwise cost a complete
+     * run. Runs ahead of the superclass constructor, which already allocates
+     * the temporary stores.
+     */
+    private static OutputFile validateSlpkTarget(OutputFile outputFile, I3SFormatOptions formatOptions)
+            throws WriteException {
+        if (!formatOptions.isSlpk()) {
+            return outputFile;
+        }
+
+        Path slpkFile = slpkTarget(outputFile);
+        if (Files.isDirectory(slpkFile)) {
+            throw new WriteException("The SLPK output path " + slpkFile.toAbsolutePath() +
+                    " is a directory. Specify a file path.");
+        }
+
+        // An explicitly given extension is kept as is; only point out that
+        // the archive will not be recognized as a scene layer package.
+        if (!slpkFile.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".slpk")) {
+            logger.warn("The SLPK output file {} does not have the extension .slpk. " +
+                    "ArcGIS only recognizes scene layer packages by that extension.", slpkFile);
+        }
+
+        return outputFile;
+    }
+
+    /**
+     * The file an SLPK export writes its archive to: the output file, with
+     * {@code .slpk} appended if it was given without an extension
+     * ({@code -o data}), so the archive is recognizable as a scene layer
+     * package.
+     */
+    private static Path slpkTarget(OutputFile outputFile) {
+        Path slpkFile = outputFile.getFile();
+        if (slpkFile.equals(FileHelper.stripExtension(slpkFile))) {
+            slpkFile = slpkFile.resolveSibling(slpkFile.getFileName() + ".slpk");
+        }
+        return slpkFile;
     }
 
     // ---- Format-specific output ---------------------------------------------
@@ -127,36 +171,65 @@ public class I3SWriter extends VisWriter {
             enableShading = true;
         }
         SceneLayer sceneLayer = buildSceneLayer(extent);
-        writeI3SFolder(sceneLayer, allNodes, attrFields, meshNodeIndices,
-                hasTextures, hasColors, enableShading, styleRegistry);
+        if (!slpk) {
+            // Loose-folder export: the scene layer lives in the folder named
+            // after the output file (data.i3s -> data/).
+            writeI3SFolder(FileHelper.stripExtension(getOutputFile().getFile()), sceneLayer, allNodes,
+                    attrFields, meshNodeIndices, hasTextures, hasColors, enableShading, styleRegistry);
+            return;
+        }
 
-        if (slpk) {
-            try {
-                packageAsSlpk();
-            } catch (IOException e) {
-                throw new VisExportException("Failed to package I3S output as SLPK.", e);
+        // SLPK export: the folder structure is only an intermediate product
+        // that is deleted again after packaging. It therefore goes into a
+        // freshly created, uniquely named staging folder next to the SLPK —
+        // never into the folder named after the output file (city.slpk ->
+        // city/), which may already exist and hold unrelated user data that
+        // the cleanup below would delete along with the intermediate files.
+        Path stagingDir = createSlpkStagingDir();
+        try {
+            writeI3SFolder(stagingDir, sceneLayer, allNodes, attrFields, meshNodeIndices,
+                    hasTextures, hasColors, enableShading, styleRegistry);
+            packageAsSlpk(stagingDir);
+        } catch (IOException e) {
+            throw new VisExportException("Failed to package I3S output as SLPK.", e);
+        } finally {
+            // Also runs when writing or packaging failed: the staging folder
+            // is useless without the archive.
+            logger.info("Removing intermediate folder: {}", stagingDir);
+            FileHelper.deleteDirectoryTree(stagingDir, numberOfThreads());
+            // The deletion is best effort and reports nothing itself.
+            if (Files.exists(stagingDir)) {
+                logger.warn("Failed to remove the intermediate folder {}. It can be deleted manually.",
+                        stagingDir);
             }
         }
     }
 
     /**
-     * Package the just-written I3S folder as an SLPK file at the output path
-     * and remove the intermediate folder.
+     * Create the staging folder for the intermediate I3S folder structure of
+     * an SLPK export. It is placed in the SLPK's own directory, so the
+     * intermediate files need the same volume and free space as before, and
+     * {@link Files#createTempDirectory} guarantees a name that did not exist.
      */
-    private void packageAsSlpk() throws IOException {
-        Path outputDir = FileHelper.stripExtension(getOutputFile().getFile());
-        Path slpkFile = getOutputFile().getFile();
-        // If no extension was given (-o data), the folder and SLPK paths
-        // would collide — append .slpk explicitly in that case.
-        if (slpkFile.equals(outputDir)) {
-            slpkFile = outputDir.resolveSibling(outputDir.getFileName() + ".slpk");
+    private Path createSlpkStagingDir() throws VisExportException {
+        Path outputParent = getOutputFile().getFile().toAbsolutePath().normalize().getParent();
+        try {
+            Files.createDirectories(outputParent);
+            return Files.createTempDirectory(outputParent, ".citydb-vis-slpk-");
+        } catch (IOException e) {
+            throw new VisExportException("Failed to create the intermediate folder for the SLPK export in "
+                    + outputParent + ".", e);
         }
+    }
 
+    /**
+     * Package the I3S folder structure in {@code stagingDir} as an SLPK file
+     * at the output path. The caller removes the staging folder.
+     */
+    private void packageAsSlpk(Path stagingDir) throws IOException {
+        Path slpkFile = slpkTarget(getOutputFile());
         logger.info("Packaging I3S output as SLPK: {}", slpkFile);
-        SlpkPackager.pack(outputDir, slpkFile);
-
-        logger.info("Removing intermediate folder: {}", outputDir);
-        FileHelper.deleteDirectoryTree(outputDir, numberOfThreads());
+        SlpkPackager.pack(stagingDir, slpkFile);
     }
 
     private static void setLodThresholds(List<SceneNode> nodes, int lodThreshold) {
@@ -189,16 +262,16 @@ public class I3SWriter extends VisWriter {
     }
 
     /**
-     * Write I3S folder structure with fully parallel node processing.
+     * Write I3S folder structure below {@code outputDir} with fully parallel
+     * node processing.
      */
-    private void writeI3SFolder(SceneLayer sceneLayer, List<SceneNode> allNodes,
+    private void writeI3SFolder(Path outputDir, SceneLayer sceneLayer, List<SceneNode> allNodes,
                                 List<AttrField> attrFields,
                                 Set<Integer> meshNodeIndices,
                                 boolean hasTextures,
                                 boolean hasColors,
                                 boolean enableShading,
                                 ObjectStyleRegistry styleRegistry) throws VisExportException {
-        Path outputDir = FileHelper.stripExtension(getOutputFile().getFile());
         Path layerDir = outputDir.resolve("layers").resolve("0");
 
         boolean hasStyleOverrides = styleRegistry.hasOverrides();

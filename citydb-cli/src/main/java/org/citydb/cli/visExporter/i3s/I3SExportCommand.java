@@ -17,6 +17,8 @@ import org.citydb.vis.I3SAdapter;
 import org.citydb.vis.options.I3SFormatOptions;
 import picocli.CommandLine;
 
+import java.nio.file.Path;
+
 @CommandLine.Command(
         name = "i3s",
         description = "Export data in OGC I3S format.")
@@ -40,6 +42,32 @@ public class I3SExportCommand extends VisExportController<I3SFormatOptions> {
         } catch (ConfigException e) {
             throw new ExecutionException("Failed to get I3S format options from config.", e);
         }
+    }
+
+    /**
+     * A scene layer package is only recognized by ArcGIS under the
+     * {@code .slpk} extension, so that is what an extension-less output path
+     * gets when packaging is enabled — on the command line or in the config.
+     */
+    @Override
+    protected String getDefaultFileExtension(IOAdapterManager ioManager, IOAdapter ioAdapter,
+                                             OutputFormatOptions formatOptions) {
+        if (formatOptions instanceof I3SFormatOptions options && options.isSlpk()) {
+            return ".slpk";
+        }
+        return super.getDefaultFileExtension(ioManager, ioAdapter, formatOptions);
+    }
+
+    /**
+     * With packaging enabled the writer produces the archive itself and no
+     * folder.
+     */
+    @Override
+    protected Path getOutputLocation(Path outputFile, OutputFormatOptions formatOptions) {
+        if (formatOptions instanceof I3SFormatOptions options && options.isSlpk()) {
+            return outputFile;
+        }
+        return super.getOutputLocation(outputFile, formatOptions);
     }
 
     @Override
