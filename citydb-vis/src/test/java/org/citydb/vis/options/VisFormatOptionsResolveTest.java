@@ -10,7 +10,6 @@ import org.citydb.core.json.JsonMapping;
 import org.citydb.vis.VisExportException;
 import org.citydb.vis.appearance.AtlasFallbackStrategy;
 import org.citydb.vis.appearance.AtlasOverflowMode;
-import org.citydb.vis.attribute.AttributeProjection;
 import org.citydb.vis.styling.DefaultObjectStyle;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -41,7 +40,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>
  * The schema-backed half of {@code buildStyleRegistry} (the hierarchy walk)
  * has no executable coverage yet; only what is reachable without a live
- * {@code SchemaMapping} is pinned here.
+ * {@code SchemaMapping} is pinned here. Attribute mappings are resolved
+ * against the schema mapping too, so a successful
+ * {@code buildAttributeProjection} is covered by
+ * {@code AttributeProjectionRailwaySceneIT} instead.
  */
 class VisFormatOptionsResolveTest {
 
@@ -76,13 +78,13 @@ class VisFormatOptionsResolveTest {
         Tiles3DFormatOptions options = options();
         options.setDefaultColor("#102030");
         options.setFeatureTypeStyles(Map.of("con:RoofSurface", "#ff0000cc"));
-        options.setAttributes(List.of("h:ATTRIBUTES/height", "city:ADDRESS/city"));
+        options.setAttributes(List.of("h=con:height", "city=bldg:address.core:city"));
 
         Tiles3DFormatOptions loaded = roundTrip(options);
 
         assertEquals("#102030", loaded.getDefaultColor());
         assertEquals(Map.of("con:RoofSurface", "#ff0000cc"), loaded.getFeatureTypeStyles());
-        assertEquals(List.of("h:ATTRIBUTES/height", "city:ADDRESS/city"), loaded.getAttributes());
+        assertEquals(List.of("h=con:height", "city=bldg:address.core:city"), loaded.getAttributes());
     }
 
     @Test
@@ -90,15 +92,13 @@ class VisFormatOptionsResolveTest {
             throws VisExportException {
         Tiles3DFormatOptions options = options();
         options.setDefaultColor("#102030");
-        options.setAttributes(List.of("h:ATTRIBUTES/height"));
+        options.setAttributes(List.of("h=con:height"));
         options.buildStyleRegistry(null);
-        options.buildAttributeProjection();
-        assertNotNull(options.getAttributeProjection());
 
         JsonNode json = Json.readObject(JsonMapping.mapper().writeValueAsString(options));
 
         // The JSON mapper cannot round-trip a SchemaMapping-holding registry or a
-        // sealed Source tree, so both must be absent from the written config.
+        // compiled projection, so both must be absent from the written config.
         assertFalse(json.has("styleRegistry"));
         assertFalse(json.has("attributeProjection"));
 
@@ -114,64 +114,34 @@ class VisFormatOptionsResolveTest {
     // ---- buildAttributeProjection ------------------------------------------
 
     @Test
-    void buildAttributeProjectionParsesTokensInDeclarationOrder() throws VisExportException {
-        Tiles3DFormatOptions options = options();
-        options.setAttributes(List.of("h:ATTRIBUTES/height", "city:ADDRESS/city"));
-
-        options.buildAttributeProjection();
-
-        AttributeProjection projection = options.getAttributeProjection();
-        assertNotNull(projection);
-        assertEquals(List.of("h", "city"), projection.declaredOutputColumns());
-    }
-
-    @Test
     void buildAttributeProjectionLeavesNullForNullOrEmptyInput() throws VisExportException {
         Tiles3DFormatOptions options = options();
 
-        options.buildAttributeProjection();
+        // No mapping means nothing to resolve, so no schema mapping is needed.
+        options.buildAttributeProjection(null);
         assertNull(options.getAttributeProjection(), "no --attributes means no projection");
 
         options.setAttributes(List.of());
-        options.buildAttributeProjection();
+        options.buildAttributeProjection(null);
         assertNull(options.getAttributeProjection(), "an empty list is the same sentinel as null");
     }
 
     @Test
-    void buildAttributeProjectionTranslatesParserFailuresIntoTheVisExceptionModel()
-            throws VisExportException {
+    void buildAttributeProjectionTranslatesFailuresIntoTheVisExceptionModel() {
         Tiles3DFormatOptions options = options();
-        options.setAttributes(List.of("broken"));
+        options.setAttributes(List.of("h=con:height"));
 
-        // The parser signals bad input with IllegalArgumentException; the config
-        // boundary must convert it so the CLI reports one exception family.
+        // Mappings are resolved against the schema mapping; without one the
+        // projection cannot be built. The attribute package signals this (like
+        // any bad input) with IllegalArgumentException; the config boundary
+        // must convert it so the CLI reports one exception family.
         VisExportException ex = assertThrows(VisExportException.class,
-                options::buildAttributeProjection);
+                () -> options.buildAttributeProjection(null));
         assertNotNull(ex.getCause());
         assertTrue(ex.getCause() instanceof IllegalArgumentException);
         assertEquals(ex.getCause().getMessage(), ex.getMessage(),
-                "the parser's reason must reach the user unchanged; the caller adds attribution");
-
-        // Correcting the input and rebuilding must clear the failed state.
-        options.setAttributes(List.of("h:ATTRIBUTES/height"));
-        options.buildAttributeProjection();
-        assertEquals(List.of("h"), options.getAttributeProjection().declaredOutputColumns());
-    }
-
-    @Test
-    void buildAttributeProjectionIsIdempotentAndReflectsLateOverrides()
-            throws VisExportException {
-        Tiles3DFormatOptions options = options();
-        options.setAttributes(List.of("h:ATTRIBUTES/height"));
-
-        options.buildAttributeProjection();
-        options.buildAttributeProjection();
-        assertEquals(List.of("h"), options.getAttributeProjection().declaredOutputColumns());
-
-        // CLI > config: the controller overwrites the raw list, then rebuilds.
-        options.setAttributes(List.of("a:ATTRIBUTES/a", "b:ATTRIBUTES/b"));
-        options.buildAttributeProjection();
-        assertEquals(List.of("a", "b"), options.getAttributeProjection().declaredOutputColumns());
+                "the reason must reach the user unchanged; the caller adds attribution");
+        assertNull(options.getAttributeProjection());
     }
 
     // ---- buildStyleRegistry ------------------------------------------------

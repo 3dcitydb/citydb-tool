@@ -5,232 +5,99 @@
 
 package org.citydb.vis.attribute;
 
-import org.citydb.vis.attribute.AttributeProjection.AddressSource;
-import org.citydb.vis.attribute.AttributeProjection.AttributesSource;
-import org.citydb.vis.attribute.AttributeProjection.FeatureSource;
-import org.citydb.vis.attribute.AttributeProjection.Mapping;
-import org.citydb.vis.attribute.AttributeProjection.PathSegment;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.List;
-import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * Characterization tests for the {@code --attributes} grammar, exercised
- * through the public {@link AttributeProjection#parse} contract (which delegates
- * to the package-private parser). This grammar is the single source of truth
- * for projecting per-feature attributes onto the I3S / 3D Tiles attribute
- * table; a parsing bug silently drops or mis-types user intent rather than
- * failing loudly, so these tests lock the structural decisions (table
- * dispatch, aggregate / predicate / value-type peeling, string-aware
- * splitting) and the error surface against future refactors.
+ * Pins the part of the {@code --attributes} grammar that is decided before a
+ * property path is resolved: the {@code column=path} split, the column names
+ * that are not available, and the rejection of input that is not a plain
+ * property path.
+ * <p>
+ * Everything past that point needs the schema mapping of a database (name
+ * resolution is the whole purpose of the path syntax) and is covered end to
+ * end by {@code AttributeProjectionRailwaySceneIT}. The cases here therefore
+ * pass no {@link PathCompiler}: each must fail before one would be used.
+ * What they guard is the quality of the error a user gets for a mistyped
+ * mapping — in particular that it names the offending token, since a long
+ * mapping list is otherwise hard to debug.
  */
 class AttributeProjectionParserTest {
 
-    private static Mapping parseOne(String token) {
-        AttributeProjection p = AttributeProjection.parse(List.of(token));
-        assertEquals(1, p.mappings().size());
-        return p.mappings().get(0);
+    @Test
+    void noTokensMeansNoProjection() {
+        // null is the "export every top-level attribute" sentinel, and it
+        // must not require a schema mapping.
+        assertNull(AttributeProjection.parse(null, null));
+        assertNull(AttributeProjection.parse(List.of(), null));
     }
 
     @Test
-    void parsesFeatureSource() {
-        Mapping m = parseOne("oid:FEATURE/objectid");
-        assertEquals("oid", m.outputColumn());
-        FeatureSource src = assertInstanceOf(FeatureSource.class, m.source());
-        assertEquals(FeatureField.OBJECTID, src.field());
+    void mappingsCannotBeResolvedWithoutASchemaMapping() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> AttributeProjection.parse(List.of("h=con:height"), null));
+        assertTrue(e.getMessage().contains("schema mapping"), e.getMessage());
     }
 
     @Test
-    void parsesAttributesSourceWithAggregatePredicatesAndCast() {
-        // One mapping that exercises every ATTRIBUTES decision point at once:
-        // explicit aggregate, a nested dotted path, a predicate of each value
-        // type, a namespace-prefixed segment, and a trailing value-type cast.
-        Mapping m = parseOne(
-                "val:ATTRIBUTES/[ALL]bldg:a[s='munich'].b[n=5].c[d=1.5].leaf[flag=true]::uri");
-        AttributesSource src = assertInstanceOf(AttributesSource.class, m.source());
-
-        assertEquals(AttributeProjection.Aggregate.ALL, src.aggregate());
-        assertEquals(ValueType.URI, src.valueType());
-
-        List<PathSegment> path = src.path();
-        assertEquals(4, path.size());
-        // Namespace prefix is stripped to the local name.
-        assertEquals("a", path.get(0).localName());
-
-        // Predicate value typing: string / long / double / boolean.
-        assertEquals("munich", path.get(0).predicate().value());
-        assertEquals(5L, path.get(1).predicate().value());
-        assertEquals(1.5, path.get(2).predicate().value());
-        assertEquals(Boolean.TRUE, path.get(3).predicate().value());
+    void aMappingNeedsAColumnNameBeforeTheFirstEqualsSign() {
+        assertFails("con:height", "--attributes[0]", "missing '='");
+        assertFails("=con:height", "output column is empty");
+        assertFails("   ", "must not be empty");
+        // The only '=' sits inside a step predicate, so the column name is
+        // missing — it must not be mistaken for the separator.
+        assertFails("bldg:address[core:city = 'Berlin'].core:street", "missing '='");
     }
 
     @Test
-    void defaultsAggregateToFirstAndIgnoresColonInsideQuotedPredicate() {
-        // No leading [..] -> FIRST. The '::' lives inside a quoted predicate
-        // value and must NOT be mistaken for a value-type cast marker.
-        Mapping m = parseOne("note:ATTRIBUTES/a[note='x::y']");
-        AttributesSource src = assertInstanceOf(AttributesSource.class, m.source());
-
-        assertEquals(AttributeProjection.Aggregate.FIRST, src.aggregate());
-        assertNull(src.valueType());
-        assertEquals(1, src.path().size());
-        assertEquals("x::y", src.path().get(0).predicate().value());
+    void theOutputColumnMustBePassableOnTheCommandLine() {
+        // The CLI splits --attributes on commas.
+        assertFails("a,b=con:height", "reserved character");
     }
 
     @Test
-    void parsesAddressSourceWithAggregateAndPredicate() {
-        Mapping m = parseOne("city:ADDRESS/[FIRST]street[city='Munich']");
-        AddressSource src = assertInstanceOf(AddressSource.class, m.source());
-
-        assertEquals(AddressField.STREET, src.field());
-        assertEquals(AttributeProjection.Aggregate.FIRST, src.aggregate());
-        assertEquals("city", src.predicate().field());
-        assertEquals("Munich", src.predicate().value());
+    void theColumnsEveryAttributeTableAlreadyHasCannotBeMapped() {
+        // The writers fill these themselves; a mapping would be ignored or,
+        // for OID, change the type of the column ArcGIS picks features by.
+        assertFails("OBJECTID=core:identifier", "output column 'OBJECTID' is reserved");
+        assertFails("OID=core:id", "is reserved");
+        assertFails("featureType=core:name", "is reserved");
+        assertFails("objectid=core:objectId", "is reserved");
     }
 
     @Test
-    void tableAndAggregateKeywordsAreCaseInsensitive() {
-        AddressSource src = assertInstanceOf(AddressSource.class,
-                parseOne("c:address/[last]city").source());
-        assertEquals(AddressField.CITY, src.field());
-        assertEquals(AttributeProjection.Aggregate.LAST, src.aggregate());
+    void aNegatedPathIsRejectedInsteadOfSilentlyLosingItsSign() {
+        assertFails("h=-con:height", "cannot be negated");
     }
 
     @Test
-    void rejectsDuplicateOutputColumn() {
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> AttributeProjection.parse(List.of("a:FEATURE/objectid", "a:FEATURE/identifier")));
-        assertEquals(true, ex.getMessage().contains("duplicate output column"));
+    void theExpressionMustBeASinglePropertyPath() {
+        assertFails("h=", "property path of output column 'h' is empty");
+        assertFails("h=COUNT()", "property path of output column 'h' is empty");
+        // A comparison is a filter, not a path; conditions belong in brackets.
+        assertFails("h=con:height > 20", "expected a property path");
+        assertFails("h='text'", "expected a property path");
+        assertFails("h=con:height[", "not a valid property path");
     }
 
-    /**
-     * Every rejection branch of the grammar, one row each, pinned by the
-     * distinguishing fragment of its message rather than just by exception
-     * type. The type alone is not enough: every branch throws
-     * {@link IllegalArgumentException}, so a token that silently starts
-     * tripping an <i>earlier</i> guard still passes a type-only assertion
-     * while its intended branch goes dead. Half the branches below were
-     * unreachable from the previous type-only table for exactly that reason —
-     * e.g. {@code a[k='oops]} never reached the unterminated-string check
-     * because the unbalanced bracket fires first.
-     * <p>
-     * The message is also the user-facing product here: {@code --attributes} is
-     * hand-written on the command line, so a wrong-but-plausible message costs
-     * more than a stack trace.
-     */
-    @ParameterizedTest(name = "[{index}] {0}")
-    @MethodSource("malformedTokens")
-    void rejectsMalformedToken(String token, String expectedMessageFragment) {
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
-                () -> AttributeProjection.parse(List.of(token)),
-                "expected parse failure for: '" + token + "'");
-        assertTrue(ex.getMessage().contains(expectedMessageFragment),
-                "token '" + token + "' threw the wrong branch.\n  expected to contain: "
-                        + expectedMessageFragment + "\n  actual: " + ex.getMessage());
-        // Every message carries the "--attributes[i]: " location prefix so the
-        // user can tell which of several tokens is at fault.
-        assertTrue(ex.getMessage().startsWith("--attributes"),
-                "message lost its location prefix: " + ex.getMessage());
-    }
-
-    static Stream<Arguments> malformedTokens() {
-        return Stream.of(
-                // ---- mapping shape ----
-                arguments("", "mapping must not be empty"),
-                arguments("FEATURE/objectid", "missing ':' separating output column"),
-                arguments("a,b:FEATURE/objectid", "contains a reserved character"),
-                arguments("x:FEATURE", "missing '/' separating table from column"),
-                arguments("x:NOPE/field", "unknown table 'NOPE'"),
-
-                // ---- FEATURE: single row, statically typed ----
-                arguments("x:FEATURE/[FIRST]objectid", "must not declare an aggregate"),
-                arguments("x:FEATURE/objectid[a=1]", "must not declare a predicate"),
-                arguments("x:FEATURE/objectid::uri", "must not declare a value-type cast"),
-                arguments("x:FEATURE/a.b", "FEATURE source must reference a single"),
-                arguments("x:FEATURE/bogus", "FEATURE field 'bogus' is not"),
-
-                // ---- ATTRIBUTES: path, segments, cast ----
-                arguments("x:ATTRIBUTES/", "ATTRIBUTES source has an empty column path"),
-                arguments("x:ATTRIBUTES/a[k=1", "unterminated '[' in path"),
-                arguments("x:ATTRIBUTES/a]b", "unmatched ']' in path"),
-                arguments("x:ATTRIBUTES/a'b", "unterminated string literal in path"),
-                arguments("x:ATTRIBUTES/a..b", "ATTRIBUTES path has an empty segment"),
-                arguments("x:ATTRIBUTES/a[k=1]b", "unexpected text after its predicate"),
-                arguments("x:ATTRIBUTES/a.[k=1]", "has no localName before the predicate"),
-                arguments("x:ATTRIBUTES/ns:", "missing a local name after the prefix"),
-                arguments("x:ATTRIBUTES/a::bogus", "unknown value-type cast 'bogus'"),
-                arguments("x:ATTRIBUTES/a::", "empty value-type cast after '::'"),
-
-                // ---- ADDRESS: single row per address, statically typed ----
-                arguments("x:ADDRESS/street::uri", "ADDRESS source must not declare a"),
-                arguments("x:ADDRESS/a.b", "ADDRESS source must reference a single"),
-                arguments("x:ADDRESS/bogus", "ADDRESS field 'bogus' is not"),
-                arguments("x:ADDRESS/street[bogus='v']", "predicate field 'bogus'"),
-
-                // ---- aggregate prefix ----
-                arguments("x:ATTRIBUTES/[BOGUS]a", "unknown aggregate 'BOGUS'"),
-                arguments("x:ADDRESS/[FIRST", "unterminated '[' in aggregate"),
-
-                // ---- predicate suffix ----
-                arguments("x:ADDRESS/street[a='v'", "unterminated '[' in predicate"),
-                arguments("x:ADDRESS/street[a='v']z", "unexpected text after predicate"),
-                arguments("x:ATTRIBUTES/a[novalue]", "is not of the form"),
-                // A predicate whose field is only whitespace also lands on the
-                // "not of the form field=value" branch, not on the dedicated
-                // empty-field guard: both call sites trim the bracket contents
-                // before parsing, so '=' can never sit at index >= 1 with
-                // nothing but blanks in front of it, so the empty-field guard
-                // is unreachable by construction.
-                arguments("x:ATTRIBUTES/a[ =1]", "is not of the form"),
-                arguments("x:ATTRIBUTES/a[k=]", "has an empty value"),
-                arguments("x:ATTRIBUTES/a[k='v'x]", "is not terminated with a closing quote"),
-                arguments("x:ATTRIBUTES/a[k=1.2.3]", "is not a quoted string, integer"));
-    }
-
-    /**
-     * {@code parse} trims each token before handing it on, so an output column
-     * that is blank rather than absent can only arrive through the
-     * package-private entry point — the public path always trips the
-     * missing-':' guard first. Pinned here so the guard is not mistaken for
-     * live validation of CLI input.
-     */
     @Test
-    void blankOutputColumnIsRejectedOnlyBelowTheTrimmingEntryPoint() {
-        assertThrows(IllegalArgumentException.class,
-                () -> AttributeProjectionParser.parseMapping(" :FEATURE/objectid", "--attributes[0]"));
-
-        IllegalArgumentException viaPublicPath = assertThrows(IllegalArgumentException.class,
-                () -> AttributeProjection.parse(List.of(" :FEATURE/objectid")));
-        assertTrue(viaPublicPath.getMessage().contains("missing ':' separating output column"),
-                "the public path is expected to trim first and fail on the missing ':'.");
+    void errorsNameThePositionOfTheOffendingToken() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> AttributeProjectionParser.parse(List.of("h=con:height > 20", "broken"), null));
+        assertTrue(e.getMessage().startsWith("--attributes[0]: 'con:height > 20': "), e.getMessage());
     }
 
-    /**
-     * The record invariants the parser is trusted to uphold. They are public
-     * API — anything constructing a projection programmatically rather than
-     * from the CLI grammar must hit the same guards.
-     */
-    @Test
-    void sourceRecordsRejectStructurallyInvalidInput() {
-        assertThrows(IllegalArgumentException.class, () -> new AttributesSource(
-                List.of(), AttributeProjection.Aggregate.FIRST, ValueType.STRING));
-        assertThrows(IllegalArgumentException.class, () -> new PathSegment("", null));
-        assertThrows(IllegalArgumentException.class,
-                () -> new AttributeProjection.Predicate("field", new Object()));
-
-        assertThrows(NullPointerException.class, () -> new PathSegment(null, null));
-        assertThrows(NullPointerException.class,
-                () -> new AttributeProjection.Predicate("field", null));
+    private static void assertFails(String token, String... expectedFragments) {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> AttributeProjectionParser.parse(List.of(token), null));
+        for (String fragment : expectedFragments) {
+            assertTrue(e.getMessage().contains(fragment),
+                    "expected '" + fragment + "' in: " + e.getMessage());
+        }
     }
 }
