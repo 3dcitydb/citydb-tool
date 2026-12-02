@@ -25,7 +25,8 @@ import java.io.IOException;
  * org.citydb.vis.scene.CellAggregator}) is built on top.
  * <p>
  * The source extent is in EPSG:4326 degrees; it is converted to meters using
- * {@link GeoTransform#metersPerDegreeLon(double)} evaluated at the extent's
+ * {@link GeoTransform#metersPerDegreeLon(double)} and
+ * {@link GeoTransform#metersPerDegreeLat(double)} evaluated at the extent's
  * center latitude. The grid uses the same count along both axes, sized
  * from the larger X/Y range: cells are near-square when the data extent is
  * near-square (typical for city footprints) and become rectangular along
@@ -61,7 +62,7 @@ public final class PartitioningStage implements Stage {
         }
         double centerLat = (extent[1] + extent[4]) / 2;
         double rangeXMeters = (extent[3] - extent[0]) * GeoTransform.metersPerDegreeLon(centerLat);
-        double rangeYMeters = (extent[4] - extent[1]) * GeoTransform.WGS84_METERS_PER_DEGREE_LAT;
+        double rangeYMeters = (extent[4] - extent[1]) * GeoTransform.metersPerDegreeLat(centerLat);
         double maxRange = Math.max(rangeXMeters, rangeYMeters);
         return Math.max(1, (int) Math.ceil(maxRange / edgeLengthMeters));
     }

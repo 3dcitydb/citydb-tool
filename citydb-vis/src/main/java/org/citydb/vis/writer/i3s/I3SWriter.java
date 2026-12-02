@@ -52,7 +52,7 @@ import java.util.Set;
  *       (ENU-to-ECEF at each node center); projected CRS support is less
  *       well-trodden.</li>
  *   <li>All internal math in this module — ENU-to-ECEF normal rotation in
- *       {@link I3SGeometryEncoder}, the {@code 111320·cos(lat)} degree-to-meter
+ *       {@link I3SGeometryEncoder}, the ellipsoidal degree-to-meter
  *       conversions in {@link org.citydb.vis.geometry.PolygonTriangulator} and
  *       {@link org.citydb.vis.scene.BoundingVolume}, and the legacy buffer's
  *       {@code Float32×3} positions (X/Y in degree-offsets from MBS center,

@@ -17,17 +17,18 @@ import org.citydb.vis.util.GeoTransform;
  * {@code P} the ENU→glTF axis map (x=east, y=up, z=−north; a proper
  * rotation, det +1):
  * <pre>
- *   translation = P · [(lon−lon_A)·mPerDegLon(lat_A), (lat−lat_A)·mPerDegLat, z−z_A]
+ *   translation = P · [(lon−lon_A)·mPerDegLon(lat_A), (lat−lat_A)·mPerDegLat(lat_A), z−z_A]
  *   rotation    = quat( P · R · Pᵀ )
  *   scale       = (sx, sz, sy)                       // P·S·Pᵀ, signs cancel
  * </pre>
- * <b>Deliberately the same spherical degree→meter approximation as the baked
- * path</b> ({@code metersPerDegreeLon} / {@code WGS84_METERS_PER_DEGREE_LAT},
- * the exact math {@code VertexWelder} + {@code CellFrame} apply to explicit
- * geometry), NOT exact ECEF differencing. The approximation deviates from the
- * true ellipsoidal tangent frame by ~0.2%·distance at mid latitudes (N/a
- * ratio), but every baked vertex in the tile carries that same deviation —
- * matching it keeps instanced trees seamlessly aligned with their baked
+ * <b>Deliberately the same linear degree→meter scaling as the baked
+ * path</b> ({@code metersPerDegreeLon} / {@code metersPerDegreeLat} at the
+ * cell anchor, the exact math {@code VertexWelder} + {@code CellFrame} apply
+ * to explicit geometry), NOT exact ECEF differencing. The scaling is the
+ * ellipsoid's first-order tangent-plane term only; it ignores the second-order
+ * curvature terms (sagitta d²/2R in height, convergence of the meridians
+ * across the cell), but every baked vertex in the tile carries that same
+ * deviation — matching it keeps instanced trees seamlessly aligned with their baked
  * neighbours, and toggling {@code --implicit-geometry-instancing} does not
  * move instance <em>placement</em> (the two paths can still differ in weld
  * granularity and shading normals; see
@@ -54,7 +55,7 @@ final class InstanceTransformEncoder {
         // Cell-ENU offset of the instance anchor, using the identical
         // degree→meter scaling the baked path applies (see class javadoc).
         double te = (anchor[0] - cellAnchor[0]) * GeoTransform.metersPerDegreeLon(cellAnchor[1]);
-        double tn = (anchor[1] - cellAnchor[1]) * GeoTransform.WGS84_METERS_PER_DEGREE_LAT;
+        double tn = (anchor[1] - cellAnchor[1]) * GeoTransform.metersPerDegreeLat(cellAnchor[1]);
         double tu = anchor[2] - cellAnchor[2];
 
         // Conjugate the ENU rotation by the ENU→glTF axis map

@@ -21,9 +21,9 @@ import org.citydb.vis.util.GeoTransform;
  * and pick-ray broad-phase.
  * <p>
  * For EPSG:4326 the center is in (longitude, latitude, altitude) but
- * sizes and radii are in meters. Degree-to-meter conversion uses:
- * - 1° latitude  ≈ 111,320 m
- * - 1° longitude ≈ 111,320 * cos(latitude) m
+ * sizes and radii are in meters. Degree-to-meter conversion uses the WGS84
+ * ellipsoid's tangent-plane scale at the box center
+ * ({@link GeoTransform#metersPerDegreeLat} / {@link GeoTransform#metersPerDegreeLon}).
  */
 public class BoundingVolume {
     // Source AABB (degrees for X/Y, meters for Z)
@@ -61,7 +61,7 @@ public class BoundingVolume {
         double cz = (minZ + maxZ) / 2;
 
         double dxMeters = (maxX - minX) * GeoTransform.metersPerDegreeLon(cy);
-        double dyMeters = (maxY - minY) * GeoTransform.WGS84_METERS_PER_DEGREE_LAT;
+        double dyMeters = (maxY - minY) * GeoTransform.metersPerDegreeLat(cy);
         double dzMeters = maxZ - minZ;
 
         double radius = Math.sqrt(dxMeters * dxMeters + dyMeters * dyMeters + dzMeters * dzMeters) / 2;
@@ -99,7 +99,7 @@ public class BoundingVolume {
      */
     public double[] toObbHalfSize() {
         double halfX = (maxX - minX) / 2 * GeoTransform.metersPerDegreeLon(centerY);
-        double halfY = (maxY - minY) / 2 * GeoTransform.WGS84_METERS_PER_DEGREE_LAT;
+        double halfY = (maxY - minY) / 2 * GeoTransform.metersPerDegreeLat(centerY);
         double halfZ = (maxZ - minZ) / 2;
         return new double[]{halfX, halfY, halfZ};
     }

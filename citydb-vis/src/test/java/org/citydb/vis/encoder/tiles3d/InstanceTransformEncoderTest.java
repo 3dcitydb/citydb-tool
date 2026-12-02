@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * where the implicit-geometry instancing path puts it (prototype vertex in glTF axes ×
  * per-instance TRS from {@link InstanceTransformEncoder}).
  * <p>
- * Both paths use the identical spherical degree→meter approximation by
+ * Both paths use the identical linear degree→meter conversion by
  * design (see {@code InstanceTransformEncoder} javadoc), so the only residual
  * is the baked path's per-vertex degree conversion happening at the anchor
  * latitude instead of the cell latitude — sub-millimeter at intra-cell

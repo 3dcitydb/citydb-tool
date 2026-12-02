@@ -188,7 +188,7 @@ public class PolygonTriangulator {
             }
             centroidLat /= outerPoints.size();
             scaleX = GeoTransform.metersPerDegreeLon(centroidLat);
-            scaleY = GeoTransform.WGS84_METERS_PER_DEGREE_LAT;
+            scaleY = GeoTransform.metersPerDegreeLat(centroidLat);
         }
 
         // Build the outer ring (without the closing duplicate vertex) in

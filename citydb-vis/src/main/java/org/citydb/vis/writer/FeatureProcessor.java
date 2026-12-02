@@ -101,7 +101,7 @@ public final class FeatureProcessor {
             // in the T-junction pass — coplanarity must be tested in meters.
             double[] center = mesh.computeCenter();
             mesh.mergeCoplanarOutlineEdges(GeoTransform.metersPerDegreeLon(center[1]),
-                    GeoTransform.WGS84_METERS_PER_DEGREE_LAT, mergeMaxAngle);
+                    GeoTransform.metersPerDegreeLat(center[1]), mergeMaxAngle);
         }
 
         ClampMode clampMode = formatOptions.getClampMode();
@@ -168,7 +168,7 @@ public final class FeatureProcessor {
      * <p>
      * The instance bbox is the prototype's local AABB pushed through the
      * matrix's 3×3 part and converted to degrees at the anchor — the same
-     * spherical approximation the baked path applies per vertex. Any residual
+     * linear meter→degree conversion the baked path applies per vertex. Any residual
      * translation column (present when the source SRS is already 4326 and the
      * reprojector skipped anchor folding) is treated as a metric ENU offset,
      * matching {@code ImplicitInstanceTransformer.applyTransform}.
@@ -191,12 +191,16 @@ public final class FeatureProcessor {
         double anchorLon = ref.getX();
         double anchorLat = ref.getY();
         double anchorZ = ref.getDimension() == 3 ? ref.getZ() : 0.0;
+        // Both scales are taken at the reference point, before the residual
+        // translation below moves the anchor — the same latitude the baked
+        // path (ImplicitInstanceTransformer) converts with.
         double metersPerDegLon = GeoTransform.metersPerDegreeLon(anchorLat);
+        double metersPerDegLat = GeoTransform.metersPerDegreeLat(anchorLat);
 
         // Residual metric translation (zero after the reprojector has folded
         // it into the anchor; nonzero only for 4326-source databases).
         anchorLon += transformationMatrix.get(0, 3) / metersPerDegLon;
-        anchorLat += transformationMatrix.get(1, 3) / GeoTransform.WGS84_METERS_PER_DEGREE_LAT;
+        anchorLat += transformationMatrix.get(1, 3) / metersPerDegLat;
         anchorZ += transformationMatrix.get(2, 3);
 
         double[] metricBounds = transformAabb(prototype.localAabb(), transformationMatrix);
@@ -221,10 +225,10 @@ public final class FeatureProcessor {
 
         double[] bbox = new double[]{
                 anchorLon + metricBounds[0] / metersPerDegLon,
-                anchorLat + metricBounds[1] / GeoTransform.WGS84_METERS_PER_DEGREE_LAT,
+                anchorLat + metricBounds[1] / metersPerDegLat,
                 anchorZ + metricBounds[2],
                 anchorLon + metricBounds[3] / metersPerDegLon,
-                anchorLat + metricBounds[4] / GeoTransform.WGS84_METERS_PER_DEGREE_LAT,
+                anchorLat + metricBounds[4] / metersPerDegLat,
                 anchorZ + metricBounds[5]
         };
         double cx = (bbox[0] + bbox[3]) / 2;

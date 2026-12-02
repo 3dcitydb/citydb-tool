@@ -40,7 +40,7 @@ class ImplicitReferencePointReprojectorTest {
     private static Coordinate probe(double eastMeters, double northMeters) {
         return Coordinate.of(
                 ANCHOR_LON + eastMeters / GeoTransform.metersPerDegreeLon(ANCHOR_LAT),
-                ANCHOR_LAT + northMeters / GeoTransform.WGS84_METERS_PER_DEGREE_LAT,
+                ANCHOR_LAT + northMeters / GeoTransform.metersPerDegreeLat(ANCHOR_LAT),
                 34.0);
     }
 
