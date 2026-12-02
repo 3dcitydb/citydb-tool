@@ -68,14 +68,14 @@ import java.util.List;
  * give the grid→ENU Jacobian, from which the closest pure rotation is taken.
  *
  * <p>Deliberately only the rotation is applied, not the full Jacobian. The
- * Jacobian also carries the projection's scale factor (UTM: 0.9996 … 1.001)
- * and the error of the transformer's constant-degree approximation (~2e-3 in
- * longitude), which together amount to a slight anisotropic scale. Correcting
- * those would buy millimetres on a prototype-sized offset while introducing
- * ~1.4e-3 of shear into {@code M_3x3} — an order of magnitude past
- * {@code TrsDecomposition}'s 1e-4 shear tolerance, which would drop instances
- * out of the implicit-geometry instancing path for no visible gain. A pure rotation leaves
- * the matrix's Gram matrix untouched, so decomposability is preserved exactly.
+ * Jacobian also carries the projection's scale factor (UTM: 0.9996 … 1.001),
+ * and for a source CRS that is not conformal that factor differs by
+ * direction. Correcting it would buy millimetres on a prototype-sized offset,
+ * while any anisotropy in it would end up as shear in {@code M_3x3} —
+ * {@code TrsDecomposition} tolerates only 1e-4 of shear, beyond which
+ * instances drop out of the implicit-geometry instancing path for no visible
+ * gain. A pure rotation leaves the matrix's Gram matrix untouched, so
+ * decomposability is preserved exactly.
  *
  * <p>Each instance costs two SQL round-trips (reference point back to source
  * CRS, then anchor plus probes forward); for features with hundreds of
@@ -190,13 +190,12 @@ public final class ImplicitReferencePointReprojector {
                                 Coordinate eastProbe,
                                 Coordinate northProbe) {
         double metersPerDegLon = GeoTransform.metersPerDegreeLon(anchor.getY());
+        double metersPerDegLat = GeoTransform.metersPerDegreeLat(anchor.getY());
         // Columns of the Jacobian: ENU images of the source-CRS +X and +Y axes.
         double j00 = (eastProbe.getX() - anchor.getX()) * metersPerDegLon / PROBE_DISTANCE;
-        double j10 = (eastProbe.getY() - anchor.getY())
-                * GeoTransform.WGS84_METERS_PER_DEGREE_LAT / PROBE_DISTANCE;
+        double j10 = (eastProbe.getY() - anchor.getY()) * metersPerDegLat / PROBE_DISTANCE;
         double j01 = (northProbe.getX() - anchor.getX()) * metersPerDegLon / PROBE_DISTANCE;
-        double j11 = (northProbe.getY() - anchor.getY())
-                * GeoTransform.WGS84_METERS_PER_DEGREE_LAT / PROBE_DISTANCE;
+        double j11 = (northProbe.getY() - anchor.getY()) * metersPerDegLat / PROBE_DISTANCE;
 
         // Closest pure rotation to J (2D orthogonal Procrustes): for J = s·R(γ)
         // this recovers γ exactly, and for the near-conformal J a projection

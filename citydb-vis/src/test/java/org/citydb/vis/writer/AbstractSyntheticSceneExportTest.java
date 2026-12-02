@@ -34,6 +34,7 @@ import org.citydb.model.property.FeatureProperty;
 import org.citydb.model.property.GeometryProperty;
 import org.citydb.model.property.ImplicitGeometryProperty;
 import org.citydb.model.property.RelationType;
+import org.citydb.vis.util.GeoTransform;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -123,9 +124,8 @@ abstract class AbstractSyntheticSceneExportTest {
     // Scene anchor (Stuttgart). The writers assume X=lon deg, Y=lat deg, Z=m.
     private static final double ANCHOR_LON = 9.17;
     private static final double ANCHOR_LAT = 48.78;
-    private static final double METERS_PER_DEGREE_LAT = 111320.0;
-    private static final double METERS_PER_DEGREE_LON =
-            METERS_PER_DEGREE_LAT * Math.cos(Math.toRadians(ANCHOR_LAT));
+    private static final double METERS_PER_DEGREE_LAT = GeoTransform.metersPerDegreeLat(ANCHOR_LAT);
+    private static final double METERS_PER_DEGREE_LON = GeoTransform.metersPerDegreeLon(ANCHOR_LAT);
 
     private static final Name THEME = Name.of("rgbTexture");
     private static final String TEXTURE_A = "appearance/tex_a.png";

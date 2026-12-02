@@ -6,15 +6,40 @@
 package org.citydb.vis.util;
 
 public class GeoTransform {
-    public static final double WGS84_METERS_PER_DEGREE_LAT = 111_320.0;
     public static final double WGS84_A = 6_378_137.0;
     public static final double WGS84_E2 = 0.00669437999014;
 
     private GeoTransform() {
     }
 
+    /**
+     * Length in meters of one degree of latitude on the WGS84 ellipsoid at
+     * the given latitude: {@code (π/180) · M}, with the meridian radius of
+     * curvature {@code M = a(1 − e²) / (1 − e² sin²φ)^1.5}. Ranges from
+     * 110,574 m at the equator to 111,694 m at the poles.
+     * <p>
+     * Together with {@link #metersPerDegreeLon} this is the exact first-order
+     * (tangent-plane) scale of geographic coordinates at that latitude, i.e.
+     * the north/east columns of the Jacobian that {@link #enuToEcefMatrix}
+     * is built around. A spherical constant (111,320 m) is off by up to
+     * 0.67% north-south and 0.34% east-west, which is meters per kilometer.
+     */
+    public static double metersPerDegreeLat(double latDeg) {
+        double sinLat = Math.sin(Math.toRadians(latDeg));
+        double w2 = 1 - WGS84_E2 * sinLat * sinLat;
+        return Math.toRadians(1) * WGS84_A * (1 - WGS84_E2) / (w2 * Math.sqrt(w2));
+    }
+
+    /**
+     * Length in meters of one degree of longitude on the WGS84 ellipsoid at
+     * the given latitude: {@code (π/180) · N · cos φ}, with the prime-vertical
+     * radius of curvature {@code N = a / sqrt(1 − e² sin²φ)}. 111,319 m at
+     * the equator, zero at the poles.
+     */
     public static double metersPerDegreeLon(double latDeg) {
-        return WGS84_METERS_PER_DEGREE_LAT * Math.cos(Math.toRadians(latDeg));
+        double latRad = Math.toRadians(latDeg);
+        double sinLat = Math.sin(latRad);
+        return Math.toRadians(1) * WGS84_A * Math.cos(latRad) / Math.sqrt(1 - WGS84_E2 * sinLat * sinLat);
     }
 
     /**

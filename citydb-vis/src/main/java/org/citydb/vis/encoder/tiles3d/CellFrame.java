@@ -51,7 +51,7 @@ record CellFrame(double scaleX, double scaleY, double scaleZ,
 
     static CellFrame from(BoundingVolume mbs, double[] cellCenter) {
         double scaleX = GeoTransform.metersPerDegreeLon(cellCenter[1]);
-        double scaleY = GeoTransform.WGS84_METERS_PER_DEGREE_LAT;
+        double scaleY = GeoTransform.metersPerDegreeLat(cellCenter[1]);
         float offsetX = (float) ((mbs.getCenterX() - cellCenter[0]) * scaleX);
         float offsetY = (float) ((mbs.getCenterY() - cellCenter[1]) * scaleY);
         float offsetZ = (float) (mbs.getCenterZ() - cellCenter[2]);

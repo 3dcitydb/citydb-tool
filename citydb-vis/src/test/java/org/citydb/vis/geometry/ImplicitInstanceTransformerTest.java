@@ -58,7 +58,7 @@ class ImplicitInstanceTransformerTest {
         double metersPerDegLon = GeoTransform.metersPerDegreeLon(0);
         assertEquals(10 / metersPerDegLon, points.get(1).getX(), EPS,
                 "X must be converted meters→degrees exactly once");
-        assertEquals(20 / GeoTransform.WGS84_METERS_PER_DEGREE_LAT, points.get(2).getY(), EPS,
+        assertEquals(20 / GeoTransform.metersPerDegreeLat(0), points.get(2).getY(), EPS,
                 "Y must be converted meters→degrees exactly once");
         assertEquals(5, points.get(2).getZ(), EPS);
     }
@@ -85,18 +85,20 @@ class ImplicitInstanceTransformerTest {
         List<Coordinate> points =
                 ((Polygon) result.geometry()).getExteriorRing().getPoints();
 
-        // Hand derivation, metersPerDegLon = 111320 * cos(52.5°) = 67767.32227725079.
+        // Hand derivation on the WGS84 ellipsoid at 52.5°N:
+        //   metersPerDegLon = (π/180)·N·cos(lat) = 67910.23342230674,
+        //   metersPerDegLat = (π/180)·M          = 111276.83295297546.
         // Vertex (0, 0, 0): metric offset = translation column (10, 20, 5).
-        //   lon = 13.4 + 10 / 67767.32227725079, lat = 52.5 + 20 / 111320, z = 34 + 5.
-        assertEquals(13.400147563747009, points.get(0).getX(), EPS);
-        assertEquals(52.500179662235, points.get(0).getY(), EPS);
+        //   lon = 13.4 + 10 / 67910.23342230674, lat = 52.5 + 20 / 111276.83295297546, z = 34 + 5.
+        assertEquals(13.400147253212014, points.get(0).getX(), EPS);
+        assertEquals(52.500179731930444, points.get(0).getY(), EPS);
         assertEquals(39.0, points.get(0).getZ(), EPS);
 
         // Vertex (3, 4, 1): M·v = (-2·4 + 10, 2·3 + 20, 2·1 + 5) = (2, 26, 7).
         // A transposed (column-major) read would give (2·4 + 10, -2·3 + 20, 7)
-        //   = (18, 14, 7) — lon 13.40026561..., ~16 m east of the value below.
-        assertEquals(13.400029512749402, points.get(1).getX(), EPS);
-        assertEquals(52.5002335609055, points.get(1).getY(), EPS);
+        //   = (18, 14, 7) — lon 13.40026505..., ~16 m east of the value below.
+        assertEquals(13.400029450642403, points.get(1).getX(), EPS);
+        assertEquals(52.500233651509575, points.get(1).getY(), EPS);
         assertEquals(41.0, points.get(1).getZ(), EPS);
     }
 
