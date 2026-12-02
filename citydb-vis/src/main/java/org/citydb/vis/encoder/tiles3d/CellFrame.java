@@ -9,24 +9,47 @@ import org.citydb.vis.scene.BoundingVolume;
 import org.citydb.vis.util.GeoTransform;
 
 /**
- * Scale/offset from node-local coordinates to cell-centered ENU meters.
- * Welded positions are relative to the node center as EPSG:4326 degree
- * offsets (X/Y) plus meters (Z); {@link #from} converts the degree axes
- * with per-cell meters-per-degree factors, while the {@link #identity}/
- * {@link #scaled} prototype variants take positions already in meters.
- * The offset shifts the result
- * into the cell-centered frame that the cell root's per-cell ENU-to-ECEF
- * tile transform maps into global ECEF. Because the anchor is the cell
- * center (not the whole dataset), positions stay small (bounded by the
- * cell extent) and the tangent plane is re-established at every cell, so
- * Earth curvature does not lift far-from-center cells off the ground.
+ * Maps node-local welded positions to cell-centered ENU meters, the frame
+ * that the cell root's per-cell ENU-to-ECEF tile transform maps into global
+ * ECEF.
+ * <p>
+ * Welded positions of explicit geometry are relative to the node center as
+ * EPSG:4326 degree offsets (X/Y) plus meters (Z). {@link #from} converts
+ * them exactly: every vertex goes from geodetic coordinates to ECEF in
+ * double precision, and the ECEF offset from the cell center is rotated onto
+ * the cell's east/north/up axes. This is the exact inverse of the tile
+ * transform, so a vertex ends up at its true position however far it is from
+ * the cell center. Scaling the degree offsets by meters-per-degree factors
+ * instead would treat the cell as flat and misplace a vertex by an amount
+ * growing with the square of that distance (about 8 cm in height at 1 km,
+ * 8 m at 10 km).
+ * <p>
+ * The {@link #identity}/{@link #scaled} prototype variants take positions
+ * that are already local Cartesian meters.
  */
-record CellFrame(double scaleX, double scaleY, double scaleZ,
-                 float offsetX, float offsetY, float offsetZ) {
+final class CellFrame {
+    // Prototype frames: uniform scale, no geodetic conversion.
+    private final double scale;
+
+    // Geodetic frames: node center [lon, lat, height] the welded positions
+    // are relative to, and the cell center in ECEF with its ENU basis. All
+    // null for prototype frames.
+    private final double[] nodeCenter;
+    private final double[] cellCenterEcef;
+    private final GeoTransform.EnuBasis cellBasis;
+
+    private CellFrame(double scale, double[] nodeCenter, double[] cellCenterEcef,
+                      GeoTransform.EnuBasis cellBasis) {
+        this.scale = scale;
+        this.nodeCenter = nodeCenter;
+        this.cellCenterEcef = cellCenterEcef;
+        this.cellBasis = cellBasis;
+    }
+
     /**
      * Identity frame for instanced prototype meshes: their welded
      * positions are already local Cartesian meters centered on the
-     * template origin, so no degree scaling and no cell offset apply —
+     * template origin, so no geodetic conversion and no cell offset apply —
      * placement happens per instance via the TRS attributes.
      */
     static CellFrame identity() {
@@ -46,15 +69,44 @@ record CellFrame(double scaleX, double scaleY, double scaleZ,
      * correct.
      */
     static CellFrame scaled(double scale) {
-        return new CellFrame(scale, scale, scale, 0f, 0f, 0f);
+        return new CellFrame(scale, null, null, null);
     }
 
+    /**
+     * Frame for explicit geometry welded relative to the center of
+     * {@code mbs}, in the cell anchored at {@code cellCenter}
+     * ([lon, lat, height]) — the same anchor the cell root's tile transform
+     * is built from.
+     */
     static CellFrame from(BoundingVolume mbs, double[] cellCenter) {
-        double scaleX = GeoTransform.metersPerDegreeLon(cellCenter[1]);
-        double scaleY = GeoTransform.metersPerDegreeLat(cellCenter[1]);
-        float offsetX = (float) ((mbs.getCenterX() - cellCenter[0]) * scaleX);
-        float offsetY = (float) ((mbs.getCenterY() - cellCenter[1]) * scaleY);
-        float offsetZ = (float) (mbs.getCenterZ() - cellCenter[2]);
-        return new CellFrame(scaleX, scaleY, 1.0, offsetX, offsetY, offsetZ);
+        return new CellFrame(1.0,
+                new double[]{mbs.getCenterX(), mbs.getCenterY(), mbs.getCenterZ()},
+                GeoTransform.geodeticToEcef(cellCenter[0], cellCenter[1], cellCenter[2]),
+                GeoTransform.EnuBasis.at(cellCenter[0], cellCenter[1]));
+    }
+
+    /**
+     * Convert one welded position to the frame's east/north/up meters,
+     * written to {@code enu}.
+     */
+    void toEnu(float[] weldedPosition, double[] enu) {
+        if (nodeCenter == null) {
+            enu[0] = weldedPosition[0] * scale;
+            enu[1] = weldedPosition[1] * scale;
+            enu[2] = weldedPosition[2] * scale;
+            return;
+        }
+
+        // The float offsets are widened before the node center is added, so
+        // the sum keeps the full resolution of the offset.
+        double[] ecef = GeoTransform.geodeticToEcef(
+                nodeCenter[0] + (double) weldedPosition[0],
+                nodeCenter[1] + (double) weldedPosition[1],
+                nodeCenter[2] + (double) weldedPosition[2]);
+        cellBasis.rotateEcefToEnu(
+                ecef[0] - cellCenterEcef[0],
+                ecef[1] - cellCenterEcef[1],
+                ecef[2] - cellCenterEcef[2],
+                enu);
     }
 }

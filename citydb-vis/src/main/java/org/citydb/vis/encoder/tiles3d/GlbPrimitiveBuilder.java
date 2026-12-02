@@ -76,7 +76,8 @@ final class GlbPrimitiveBuilder {
 
     /**
      * Build per-primitive welded vertex arrays from the chosen triangle subset.
-     * Rewrites welded positions from ENU (meters, East/North/Up) into glTF
+     * Converts welded positions to the frame's ENU meters (see
+     * {@link CellFrame#toEnu}) and rewrites them into glTF
      * Y-up (X=East, Y=Up, Z=-North), collects per-axis min/max for the
      * POSITION accessor, and emits {@code TEXCOORD_0} (textured) /
      * {@code COLOR_0} (X3DMaterial) accordingly; {@code NORMAL} is emitted on
@@ -142,6 +143,7 @@ final class GlbPrimitiveBuilder {
         // primitive sees only a subset of the node's rows.
         Set<Integer> uniqueFeatures = perVertexFeatureIds ? new HashSet<>() : null;
 
+        double[] enu = new double[3];
         int idx = 0;
         for (RoutedTriangle entry : triEntries) {
             int ti = entry.triangleIndex();
@@ -154,9 +156,10 @@ final class GlbPrimitiveBuilder {
             for (int j = 0; j < 3; j++) {
                 float[] wp = weldedPositions[base + j];
                 int srcIdx = tri[j];
-                float east = wp[0] * (float) frame.scaleX() + frame.offsetX();
-                float north = wp[1] * (float) frame.scaleY() + frame.offsetY();
-                float up = wp[2] * (float) frame.scaleZ() + frame.offsetZ();
+                frame.toEnu(wp, enu);
+                float east = (float) enu[0];
+                float north = (float) enu[1];
+                float up = (float) enu[2];
                 positions[idx * 3] = east;
                 positions[idx * 3 + 1] = up;
                 positions[idx * 3 + 2] = -north;

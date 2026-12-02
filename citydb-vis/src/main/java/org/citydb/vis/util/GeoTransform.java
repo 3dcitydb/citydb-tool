@@ -68,6 +68,31 @@ public class GeoTransform {
         }
 
         /**
+         * Rotate an ENU-basis vector (east, north, up) into ECEF, writing the
+         * result to {@code out}. Double-precision counterpart of
+         * {@link #rotateNormalToEcef}.
+         */
+        public void rotateEnuToEcef(double e, double n, double u, double[] out) {
+            out[0] = -sinLon * e - sinLat * cosLon * n + cosLat * cosLon * u;
+            out[1] = cosLon * e - sinLat * sinLon * n + cosLat * sinLon * u;
+            out[2] = cosLat * n + sinLat * u;
+        }
+
+        /**
+         * Rotate an ECEF vector onto the ENU axes (east, north, up) at this
+         * basis's reference point, writing the result to {@code out}. The
+         * inverse (transpose) of the rotation in
+         * {@link GeoTransform#enuToEcefMatrix}; applied to the ECEF offset of
+         * a point from the reference point it yields that point's exact
+         * position in the local frame.
+         */
+        public void rotateEcefToEnu(double x, double y, double z, double[] out) {
+            out[0] = -sinLon * x + cosLon * y;
+            out[1] = -sinLat * cosLon * x - sinLat * sinLon * y + cosLat * z;
+            out[2] = cosLat * cosLon * x + cosLat * sinLon * y + sinLat * z;
+        }
+
+        /**
          * Write the ECEF unit vector pointing along the ENU "up" axis at this
          * basis's reference point — i.e. the local vertical (radially outward
          * from the WGS84 ellipsoid center). Specialised form of
@@ -143,20 +168,29 @@ public class GeoTransform {
         return new double[]{x / norm, y / norm, z / norm, w / norm};
     }
 
+    /**
+     * WGS84 geodetic coordinates (degrees, ellipsoidal height in meters) to
+     * ECEF [x, y, z] meters.
+     */
+    public static double[] geodeticToEcef(double lonDeg, double latDeg, double height) {
+        EnuBasis b = EnuBasis.at(lonDeg, latDeg);
+        double N = WGS84_A / Math.sqrt(1 - WGS84_E2 * b.sinLat * b.sinLat);
+        return new double[]{
+                (N + height) * b.cosLat * b.cosLon,
+                (N + height) * b.cosLat * b.sinLon,
+                (N * (1 - WGS84_E2) + height) * b.sinLat
+        };
+    }
+
     public static double[] enuToEcefMatrix(double[] center) {
         EnuBasis b = EnuBasis.at(center[0], center[1]);
-        double alt = center[2];
-        double N = WGS84_A / Math.sqrt(1 - WGS84_E2 * b.sinLat * b.sinLat);
-
-        double x = (N + alt) * b.cosLat * b.cosLon;
-        double y = (N + alt) * b.cosLat * b.sinLon;
-        double z = (N * (1 - WGS84_E2) + alt) * b.sinLat;
+        double[] origin = geodeticToEcef(center[0], center[1], center[2]);
 
         return new double[]{
                 -b.sinLon, b.cosLon, 0, 0,
                 -b.sinLat * b.cosLon, -b.sinLat * b.sinLon, b.cosLat, 0,
                 b.cosLat * b.cosLon, b.cosLat * b.sinLon, b.sinLat, 0,
-                x, y, z, 1
+                origin[0], origin[1], origin[2], 1
         };
     }
 }

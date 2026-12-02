@@ -26,11 +26,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * where the implicit-geometry instancing path puts it (prototype vertex in glTF axes ×
  * per-instance TRS from {@link InstanceTransformEncoder}).
  * <p>
- * Both paths use the identical linear degree→meter conversion by
- * design (see {@code InstanceTransformEncoder} javadoc), so the only residual
- * is the baked path's per-vertex degree conversion happening at the anchor
- * latitude instead of the cell latitude — sub-millimeter at intra-cell
- * distances. A frame/axis mistake in either path shows up as meters.
+ * Both paths convert to the cell frame exactly (see
+ * {@code InstanceTransformEncoder} javadoc), so the residual is the baked
+ * path's linear meter→degree step across the prototype itself plus float32
+ * rounding of positions and degree offsets — millimeters even kilometers
+ * from the cell anchor. A frame/axis mistake in either path shows up as
+ * meters.
  */
 class InstanceTransformEncoderTest {
 
@@ -84,10 +85,9 @@ class InstanceTransformEncoderTest {
         float weldedX = (float) (position.getX() - mbs.getCenterX());
         float weldedY = (float) (position.getY() - mbs.getCenterY());
         float weldedZ = (float) (position.getZ() - mbs.getCenterZ());
-        float east = weldedX * (float) frame.scaleX() + frame.offsetX();
-        float north = weldedY * (float) frame.scaleY() + frame.offsetY();
-        float up = weldedZ * (float) frame.scaleZ() + frame.offsetZ();
-        return new double[]{east, up, -north};
+        double[] enu = new double[3];
+        frame.toEnu(new float[]{weldedX, weldedY, weldedZ}, enu);
+        return new double[]{(float) enu[0], (float) enu[2], (float) -enu[1]};
     }
 
     /** The instancing path: glTF-axes prototype vertex × per-instance TRS. */
@@ -160,10 +160,24 @@ class InstanceTransformEncoderTest {
     @Test
     void offsetInstanceMatchesBakedPath() {
         // ~110 m east, ~100 m south, 15 m above the cell anchor. Only the
-        // anchor-vs-cell-latitude residual of the per-vertex degree conversion
-        // and float32 rounding separate the two paths here.
+        // baked path's linear step across the prototype and float32 rounding
+        // separate the two paths here.
         double[] anchor = {9.1715, 48.7791, 95.0};
         assertParity(anchor, Math.toRadians(-75), 0.8, 0.005);
+    }
+
+    /**
+     * ~10 km east and ~10 km north of the cell anchor. At this distance a
+     * flat-cell translation is off by meters (15 m in height alone), and
+     * without the anchor-to-cell alignment rotation the instance would stand
+     * tilted by 0.13°, which moves the top of the 6 m prototype by 13 mm.
+     * The tolerance covers float32 rounding of the translation and of the
+     * baked path's degree offsets at that distance (1 to 2 mm each).
+     */
+    @Test
+    void distantInstanceMatchesBakedPath() {
+        double[] anchor = {9.3062, 48.87, 140.0};
+        assertParity(anchor, Math.toRadians(40), 1.0, 0.008);
     }
 
     @Test
