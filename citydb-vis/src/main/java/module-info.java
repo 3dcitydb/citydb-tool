@@ -1,6 +1,7 @@
 module org.citydb.vis {
     requires org.citydb.io;
     requires org.citydb.database;
+    requires org.citydb.query;
     requires tools.jackson.databind;
     requires org.slf4j;
     requires texture.atlas.creator;

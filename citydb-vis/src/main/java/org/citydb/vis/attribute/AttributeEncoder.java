@@ -5,13 +5,9 @@
 
 package org.citydb.vis.attribute;
 
-import org.citydb.model.address.Address;
 import org.citydb.model.feature.Feature;
-import org.citydb.model.property.AddressProperty;
-import org.citydb.model.property.ArrayValue;
 import org.citydb.model.property.Attribute;
 import org.citydb.model.property.Property;
-import org.citydb.model.property.Value;
 import org.citydb.vis.model.AttrField;
 import org.citydb.vis.model.AttrType;
 import org.slf4j.Logger;
@@ -24,6 +20,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
 
 /**
  * Format-agnostic attribute type detection and extraction.
@@ -37,28 +34,34 @@ import java.util.concurrent.atomic.AtomicLong;
  * directly and encodes {@code EXT_structural_metadata} property tables
  * separately in the encoder layer.
  * <p>
- * An optional {@link AttributeProjection} narrows extraction to a
- * declarative mapping list. Without a projection every top-level
- * attribute is exported (default behaviour).
+ * An optional {@link AttributeProjection} replaces the default extraction
+ * by a list of mappings, each selecting the value of one column by a
+ * property path. Without a projection every top-level attribute is
+ * exported (default behaviour).
  */
 public class AttributeEncoder {
     private static final Logger logger = LoggerFactory.getLogger(AttributeEncoder.class);
-    private static final String ALL_JOIN_SEPARATOR = "; ";
+
+    /**
+     * The columns every attribute table starts with, written by the writers
+     * themselves (see {@link #finalizeFields}). They are not available as
+     * output column names of a mapping.
+     */
+    static final List<String> FIXED_FIELDS = List.of("featureType", "OID", "OBJECTID");
 
     private final ConcurrentHashMap<String, AttrType> trackedTypes = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, AtomicLong> trackedCounts = new ConcurrentHashMap<>();
+    // Per output column, the number of features on which several numbers
+    // were joined into a string; reported once the export is done.
+    private final ConcurrentHashMap<String, AtomicLong> joinedNumbers = new ConcurrentHashMap<>();
 
-    // volatile so the projection set during single-threaded writer
-    // construction is safely visible to worker threads that later read
-    // it in extractAttributes / evaluate. Cheap insurance against a
-    // future refactor that starts background work before VisWriter's
-    // ctor returns.
+    // Set once while the writer is constructed, read by the writer threads.
     private volatile AttributeProjection projection;
 
     /**
      * Install the projection. May be called at most once, before any
-     * feature is written. {@code null} disables the projection (full
-     * extraction).
+     * feature is written. {@code null} means no projection: every top-level
+     * attribute is extracted.
      */
     public void setProjection(AttributeProjection projection) {
         this.projection = projection;
@@ -116,13 +119,15 @@ public class AttributeEncoder {
         for (String name : userOrder) {
             AttrType type = trackedTypes.get(name);
             if (type == null) {
-                // Declared in projection but no feature populated it.
-                // Could be a typo OR a legitimately empty field in the
-                // source data — the WARN is neutral so the user
-                // investigates which it is.
+                // Declared in the projection but no feature populated it.
+                // A misspelt name with a namespace prefix was already rejected
+                // when the projection was built, so what remains is a property
+                // that is empty in this dataset, or an unprefixed name that
+                // matched nothing and was taken as a generic attribute.
                 logger.warn("Mapping output column '{}' produced no value on any of {} features. " +
-                        "Either the source expression has a typo or the field is empty " +
-                        "throughout the dataset.", name, totalFeatures);
+                        "Either the property is empty throughout the dataset, or a name without " +
+                        "namespace prefix in its path is misspelt and was taken as a generic attribute.",
+                        name, totalFeatures);
                 continue;
             }
             if (type == AttrType.INT) {
@@ -132,6 +137,18 @@ public class AttributeEncoder {
                 }
             }
             result.put(name, type);
+
+            // Joining is the default for a path with several values, so a
+            // single feature with two heights turns the whole HEIGHT column
+            // into text. Say so: the cause is in the data, and what the user
+            // sees is styling or filtering by that column no longer working.
+            long joined = getJoinedNumbers(name);
+            if (joined > 0) {
+                logger.warn("Mapping output column '{}' has several numeric values on {} of {} features. " +
+                        "They were joined, so the column is exported as text. Wrap the property path in " +
+                        "FIRST() or LAST() to keep one value per feature and a numeric column.",
+                        name, joined, totalFeatures);
+            }
         }
 
         List<AttrField> fields = new ArrayList<>();
@@ -150,7 +167,7 @@ public class AttributeEncoder {
         Map<String, Object> result = new LinkedHashMap<>();
         if (projection != null) {
             for (AttributeProjection.Mapping mapping : projection.mappings()) {
-                Object value = evaluate(feature, mapping.source());
+                Object value = evaluate(feature, mapping);
                 if (value != null) {
                     result.put(mapping.outputColumn(), value);
                 }
@@ -169,192 +186,74 @@ public class AttributeEncoder {
         return result;
     }
 
-    private Object evaluate(Feature feature, AttributeProjection.Source source) {
-        // Source is a sealed interface — the three branches below exhaust
-        // every variant. Adding a fourth requires a new branch here; the
-        // AssertionError makes the omission impossible to miss in testing.
-        if (source instanceof AttributeProjection.FeatureSource f) {
-            return f.field().extract(feature);
-        }
-        if (source instanceof AttributeProjection.AttributesSource a) {
-            return evaluateAttributes(feature, a);
-        }
-        if (source instanceof AttributeProjection.AddressSource a) {
-            return evaluateAddress(feature, a);
-        }
-        throw new AssertionError("Unhandled Source variant: " + source.getClass());
-    }
-
-    // ---- ATTRIBUTES ----
-
     /**
-     * Walk the path one segment at a time. At each step:
-     *   1. Collect candidates by localName under the previous level
-     *      (top-level attributes for segment 0; children of the
-     *      previous step's matches for segment 1+).
-     *   2. If the segment carries a predicate, drop any candidate whose
-     *      own children don't include a matching {@code k=v}.
-     * The surviving leaves are then aggregated to a single cell value.
-     * <p>
-     * Leaf value extraction follows {@link AttributeProjection.AttributesSource#valueType}:
-     * when present, strict typed extraction (no auto-fallback into a
-     * {@code "value"} sub-attribute); when null, the conventional
-     * auto-detection in {@link #getAttributeValue}.
+     * Evaluate one mapping for a feature: walk the property path compiled
+     * for the feature's type and reduce what it yields to a single cell
+     * value. A feature type the path does not resolve for (the property
+     * does not exist there) gets no value — not even for {@code COUNT},
+     * where zero would wrongly claim the property was looked at.
      */
-    private Object evaluateAttributes(Feature feature, AttributeProjection.AttributesSource source) {
-        java.util.function.Function<Attribute, Object> leafExtractor = source.valueType() != null
-                ? source.valueType()::extract
-                : AttributeEncoder::getAttributeValue;
-
-        List<AttributeProjection.PathSegment> path = source.path();
-        if (!feature.hasAttributes()) {
-            return aggregate(List.of(), source.aggregate(), leafExtractor);
+    private Object evaluate(Feature feature, AttributeProjection.Mapping mapping) {
+        CompiledPath path = mapping.paths().get(feature.getFeatureType());
+        if (path == null) {
+            return null;
         }
-        List<Attribute> current = new ArrayList<>();
-        AttributeProjection.PathSegment first = path.get(0);
-        for (Attribute attr : feature.getAttributes().getAll()) {
-            if (first.localName().equals(attr.getName().getLocalName())) {
-                current.add(attr);
+
+        // Everything but COUNT needs values that fit a table cell. A path
+        // ending on a sub-feature, an address or a complex attribute yields
+        // objects instead, which have no cell representation.
+        List<Object> values = PathEvaluator.evaluate(path, feature);
+        List<Object> cells = new ArrayList<>(values.size());
+        for (Object value : values) {
+            if (PathEvaluator.isScalar(value)) {
+                cells.add(toCellValue(value));
             }
         }
-        current = applyPredicate(current, first.predicate());
 
-        for (int i = 1; i < path.size() && !current.isEmpty(); i++) {
-            AttributeProjection.PathSegment segment = path.get(i);
-            List<Attribute> next = new ArrayList<>();
-            for (Attribute parent : current) {
-                if (!parent.hasProperties()) {
-                    continue;
-                }
-                for (Property<?> prop : parent.getProperties().getAll()) {
-                    if (prop instanceof Attribute sub
-                            && segment.localName().equals(sub.getName().getLocalName())) {
-                        next.add(sub);
-                    }
-                }
-            }
-            current = applyPredicate(next, segment.predicate());
-        }
-        return aggregate(current, source.aggregate(), leafExtractor);
-    }
-
-    private static List<Attribute> applyPredicate(List<Attribute> candidates,
-                                                  AttributeProjection.Predicate predicate) {
-        if (predicate == null || candidates.isEmpty()) {
-            return candidates;
-        }
-        List<Attribute> out = new ArrayList<>(candidates.size());
-        for (Attribute candidate : candidates) {
-            if (hasMatchingChild(candidate, predicate)) {
-                out.add(candidate);
-            }
-        }
-        return out;
-    }
-
-    /**
-     * True iff {@code parent} carries at least one direct {@link Attribute}
-     * child whose localName matches {@code predicate.field()} and whose
-     * value compares equal to {@code predicate.value()}. Iterates ALL
-     * same-named children (not just the first) so multi-occurrence siblings
-     * cannot silently drop the row when the first sibling's value happens
-     * not to satisfy the predicate.
-     */
-    private static boolean hasMatchingChild(Attribute parent, AttributeProjection.Predicate predicate) {
-        if (!parent.hasProperties()) {
-            return false;
-        }
-        String field = predicate.field();
-        Object expected = predicate.value();
-        for (Property<?> prop : parent.getProperties().getAll()) {
-            if (prop instanceof Attribute sub
-                    && field.equals(sub.getName().getLocalName())
-                    && valuesEqual(getAttributeValue(sub), expected)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // ---- ADDRESS ----
-
-    private Object evaluateAddress(Feature feature, AttributeProjection.AddressSource source) {
-        List<Address> addresses = new ArrayList<>();
-        if (feature.hasAddresses()) {
-            for (AddressProperty property : feature.getAddresses().getAll()) {
-                property.getObject().ifPresent(addresses::add);
-            }
-        }
-        if (source.predicate() != null) {
-            // Parser already validated that predicate.field() resolves
-            // to a known AddressField — forName here cannot return null.
-            AddressField predicateField = AddressField.forName(source.predicate().field());
-            List<Address> filtered = new ArrayList<>(addresses.size());
-            for (Address address : addresses) {
-                if (valuesEqual(predicateField.extract(address), source.predicate().value())) {
-                    filtered.add(address);
-                }
-            }
-            addresses = filtered;
-        }
-        AddressField field = source.field();
-        return aggregate(addresses, source.aggregate(), field::extract);
-    }
-
-    // ---- aggregate ----
-
-    /**
-     * Reduce a list of source rows into a single cell value. The mapper
-     * pulls the per-row scalar; rows whose scalar is {@code null} are
-     * dropped before aggregation so {@code ALL}/{@code FIRST}/{@code LAST}
-     * never produce {@code null} mid-string and {@code COUNT} reports
-     * only present values.
-     */
-    private static <T> Object aggregate(List<T> rows,
-                                        AttributeProjection.Aggregate aggregate,
-                                        java.util.function.Function<T, Object> mapper) {
-        List<Object> values = new ArrayList<>(rows.size());
-        for (T row : rows) {
-            Object value = mapper.apply(row);
-            if (value != null) {
-                values.add(value);
-            }
-        }
-        return switch (aggregate) {
-            case FIRST -> values.isEmpty() ? null : values.get(0);
-            case LAST -> values.isEmpty() ? null : values.get(values.size() - 1);
+        return switch (mapping.aggregate()) {
             // COUNT always produces a value (0 included) — required so
             // "how many X did this feature have?" yields a real number
-            // rather than dropping the column entirely.
+            // rather than dropping the column entirely. It counts whatever
+            // the path ends on, including sub-features and addresses.
             case COUNT -> (long) values.size();
-            case ALL -> {
-                if (values.isEmpty()) yield null;
-                StringBuilder sb = new StringBuilder();
-                for (int i = 0; i < values.size(); i++) {
-                    if (i > 0) sb.append(ALL_JOIN_SEPARATOR);
-                    sb.append(values.get(i));
-                }
-                yield sb.toString();
-            }
+            case FIRST -> cells.isEmpty() ? null : cells.get(0);
+            case LAST -> cells.isEmpty() ? null : cells.get(cells.size() - 1);
+            case ALL -> joinCells(cells, mapping.outputColumn());
         };
     }
 
-    // ---- value equality (predicate) ----
+    /**
+     * All values of a cell: none is no value, a single one keeps its type
+     * (so a column of single numbers stays numeric), several are joined
+     * into one string.
+     */
+    private Object joinCells(List<Object> cells, String outputColumn) {
+        if (cells.size() <= 1) {
+            return cells.isEmpty() ? null : cells.get(0);
+        }
+
+        if (cells.stream().allMatch(Number.class::isInstance)) {
+            joinedNumbers.computeIfAbsent(outputColumn, k -> new AtomicLong()).incrementAndGet();
+        }
+
+        return cells.stream()
+                .map(Object::toString)
+                .collect(Collectors.joining(ColumnAccessor.VALUE_SEPARATOR));
+    }
+
+    /** The number of features on which several numbers were joined for {@code outputColumn}. */
+    long getJoinedNumbers(String outputColumn) {
+        AtomicLong count = joinedNumbers.get(outputColumn);
+        return count != null ? count.get() : 0;
+    }
 
     /**
-     * Equality between an extracted attribute / address value and a
-     * predicate literal. Numerics ({@code Long}, {@code Double}) compare
-     * across types via {@code doubleValue()}; other classes require
-     * exact-class {@code equals}. {@code null} actuals never match.
+     * Map a value onto the three cell types of the attribute table:
+     * integers and floating point numbers keep their type, everything else
+     * (strings, timestamps as ISO-8601) becomes a string.
      */
-    private static boolean valuesEqual(Object actual, Object expected) {
-        if (actual == null) {
-            return false;
-        }
-        if (actual instanceof Number an && expected instanceof Number en) {
-            return an.doubleValue() == en.doubleValue();
-        }
-        return actual.equals(expected);
+    private static Object toCellValue(Object value) {
+        return value instanceof Number ? value : value.toString();
     }
 
     // ---- Internal helpers ----
@@ -371,24 +270,17 @@ public class AttributeEncoder {
         return AttrType.STRING;
     }
 
+    /**
+     * The value of a top-level attribute when no projection is installed:
+     * whichever value the attribute stores, or — for a complex attribute
+     * without a value of its own — that of a child attribute called
+     * {@code value} (which is how e.g. {@code con:height} carries its
+     * number).
+     */
     private static Object getAttributeValue(Attribute attr) {
-        if (attr.getIntValue().isPresent()) {
-            return attr.getIntValue().get();
-        }
-        if (attr.getDoubleValue().isPresent()) {
-            return attr.getDoubleValue().get();
-        }
-        if (attr.getStringValue().isPresent()) {
-            return attr.getStringValue().get();
-        }
-        if (attr.getTimeStamp().isPresent()) {
-            return attr.getTimeStamp().get().toString();
-        }
-        if (attr.getURI().isPresent()) {
-            return attr.getURI().get();
-        }
-        if (attr.getArrayValue().isPresent()) {
-            return formatArrayValue(attr.getArrayValue().get());
+        Object value = ColumnAccessor.detectValue(attr);
+        if (value != null) {
+            return toCellValue(value);
         }
         if (attr.hasProperties()) {
             for (Property<?> prop : attr.getProperties().getAll()) {
@@ -401,30 +293,6 @@ public class AttributeEncoder {
             }
         }
         return null;
-    }
-
-    /**
-     * Render an {@link ArrayValue} as a {@code "; "}-joined string of
-     * its raw element values. {@code ArrayValue} does not override
-     * {@code toString()}, so a naive {@code Object::toString} would
-     * produce {@code ClassName@hashcode} — this helper is the canonical
-     * stringification used by both the auto-detect chain
-     * ({@link #getAttributeValue}) and the {@code FREE_TEXT} address
-     * field. Returns {@code null} for an empty array so aggregators
-     * treat it as no value.
-     */
-    static String formatArrayValue(ArrayValue array) {
-        if (array == null || array.isEmpty()) {
-            return null;
-        }
-        StringBuilder sb = new StringBuilder();
-        boolean first = true;
-        for (Value v : array.getValues()) {
-            if (!first) sb.append(ALL_JOIN_SEPARATOR);
-            sb.append(v.rawValue());
-            first = false;
-        }
-        return sb.toString();
     }
 
     private static AttrType promoteType(AttrType a, AttrType b) {
