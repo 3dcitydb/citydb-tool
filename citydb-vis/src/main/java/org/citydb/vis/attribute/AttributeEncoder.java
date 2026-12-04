@@ -14,6 +14,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +55,9 @@ public class AttributeEncoder {
     // Per output column, the number of features on which several numbers
     // were joined into a string; reported once the export is done.
     private final ConcurrentHashMap<String, AtomicLong> joinedNumbers = new ConcurrentHashMap<>();
+    // Per output column, the number of features on which MIN, MAX, SUM or
+    // AVG left out values that are not numbers; reported the same way.
+    private final ConcurrentHashMap<String, AtomicLong> skippedNonNumbers = new ConcurrentHashMap<>();
 
     // Set once while the writer is constructed, read by the writer threads.
     private volatile AttributeProjection projection;
@@ -88,9 +92,10 @@ public class AttributeEncoder {
      * then the two fixed identifier fields ({@code OID}, {@code OBJECTID}),
      * then user attributes. With a projection installed, user attributes
      * follow the projection's declared mapping order so the schema mirrors
-     * the user-typed column sequence. Without a projection, alphabetical
-     * (ConcurrentHashMap iteration order is unspecified — we want
-     * reproducible output across runs).
+     * the user-typed column sequence, and every declared column is a field
+     * even if no feature had a value for it (see {@link #emptyColumnType}).
+     * Without a projection, alphabetical (ConcurrentHashMap iteration order
+     * is unspecified — we want reproducible output across runs).
      *
      * @param totalFeatures total number of features processed
      * @return ordered list of attribute fields with final types
@@ -117,18 +122,43 @@ public class AttributeEncoder {
             userOrder = new ArrayList<>(new TreeMap<>(trackedTypes).keySet());
         }
         for (String name : userOrder) {
+            // A numeric aggregate over a property that holds text computes
+            // from fewer values than the user sees in the data, or from
+            // none at all. The count is not set against totalFeatures: it
+            // includes features that had no geometry to export, which
+            // totalFeatures does not.
+            long skipped = getSkippedNonNumbers(name);
             AttrType type = trackedTypes.get(name);
+            if (skipped > 0) {
+                logger.warn("Mapping output column '{}' had values that are not numbers on {} features. " +
+                        "MIN(), MAX(), SUM() and AVG() leave them out and compute from the numbers only; a " +
+                        "number stored as text is not converted.{}",
+                        name, skipped, type == null ? " No feature had a number, so the column is exported empty." : "");
+            }
+
             if (type == null) {
                 // Declared in the projection but no feature populated it.
-                // A misspelt name with a namespace prefix was already rejected
-                // when the projection was built, so what remains is a property
-                // that is empty in this dataset, or an unprefixed name that
-                // matched nothing and was taken as a generic attribute.
-                logger.warn("Mapping output column '{}' produced no value on any of {} features. " +
-                        "Either the property is empty throughout the dataset, or a name without " +
-                        "namespace prefix in its path is misspelt and was taken as a generic attribute.",
-                        name, totalFeatures);
-                continue;
+                // The column is exported all the same, so the attribute table
+                // has the columns the user declared whatever the data holds:
+                // a style or a pop-up that names the column keeps working.
+                // Both writers store a missing value per feature, as they do
+                // for a feature that lacks a value in a populated column.
+                type = emptyColumnType(name);
+                if (skipped == 0) {
+                    // Not after the warning above, which already explains the
+                    // empty column; this one would blame the data or the
+                    // spelling of the path instead. A misspelt name with a
+                    // namespace prefix was already rejected when the
+                    // projection was built, so what remains is a property
+                    // that is empty in this dataset, or an unprefixed name
+                    // that matched nothing and was taken as a generic
+                    // attribute.
+                    logger.warn("Mapping output column '{}' produced no value on any of {} features and is " +
+                            "exported empty. Either the property is empty throughout the dataset, or a name " +
+                            "without namespace prefix in its path is misspelt and was taken as a generic " +
+                            "attribute.",
+                            name, totalFeatures);
+                }
             }
             if (type == AttrType.INT) {
                 long count = trackedCounts.getOrDefault(name, new AtomicLong(0)).get();
@@ -146,7 +176,8 @@ public class AttributeEncoder {
             if (joined > 0) {
                 logger.warn("Mapping output column '{}' has several numeric values on {} of {} features. " +
                         "They were joined, so the column is exported as text. Wrap the property path in " +
-                        "FIRST() or LAST() to keep one value per feature and a numeric column.",
+                        "FIRST(), LAST(), MIN(), MAX(), SUM() or AVG() to keep one value per feature and a " +
+                        "numeric column.",
                         name, joined, totalFeatures);
             }
         }
@@ -154,6 +185,26 @@ public class AttributeEncoder {
         List<AttrField> fields = new ArrayList<>();
         result.forEach((name, type) -> fields.add(new AttrField(name, type)));
         return fields;
+    }
+
+    /**
+     * The type of a declared column no feature had a value for. There is no
+     * value to take it from, so the aggregate decides: one that always
+     * yields a number makes a {@code DOUBLE} column (not {@code INT}, which
+     * has no way to mark a missing value), any other a {@code STRING}
+     * column, the type every value can be written as.
+     */
+    private AttrType emptyColumnType(String outputColumn) {
+        for (AttributeProjection.Mapping mapping : projection.mappings()) {
+            if (mapping.outputColumn().equals(outputColumn)) {
+                return switch (mapping.aggregate()) {
+                    case COUNT, MIN, MAX, SUM, AVG -> AttrType.DOUBLE;
+                    case ALL, FIRST, LAST -> AttrType.STRING;
+                };
+            }
+        }
+
+        return AttrType.STRING;
     }
 
     // ---- Attribute extraction ----
@@ -221,7 +272,80 @@ public class AttributeEncoder {
             case FIRST -> cells.isEmpty() ? null : cells.get(0);
             case LAST -> cells.isEmpty() ? null : cells.get(cells.size() - 1);
             case ALL -> joinCells(cells, mapping.outputColumn());
+            case MIN, MAX, SUM, AVG -> computeNumbers(mapping.aggregate(), cells, mapping.outputColumn());
         };
+    }
+
+    /**
+     * A numeric aggregate over the numbers among {@code cells}. Values that
+     * are not numbers are left out and the feature is counted, so the
+     * export can say that a column was computed from part of the values
+     * only. No value when no number remains: an empty sum is not zero, as
+     * zero would claim there was something to add up.
+     */
+    private Object computeNumbers(AttributeProjection.Aggregate aggregate, List<Object> cells, String outputColumn) {
+        List<Number> numbers = new ArrayList<>(cells.size());
+        for (Object cell : cells) {
+            if (cell instanceof Number number) {
+                numbers.add(number);
+            }
+        }
+
+        if (numbers.size() < cells.size()) {
+            skippedNonNumbers.computeIfAbsent(outputColumn, k -> new AtomicLong()).incrementAndGet();
+        }
+
+        if (numbers.isEmpty()) {
+            return null;
+        }
+
+        return switch (aggregate) {
+            case MIN -> Collections.min(numbers, AttributeEncoder::compareNumbers);
+            case MAX -> Collections.max(numbers, AttributeEncoder::compareNumbers);
+            case SUM -> sum(numbers);
+            case AVG -> {
+                double total = 0;
+                for (Number number : numbers) {
+                    total += number.doubleValue();
+                }
+
+                yield total / numbers.size();
+            }
+            default -> throw new IllegalStateException("Not a numeric aggregate: " + aggregate);
+        };
+    }
+
+    // Two integers are compared exactly; a double cannot tell longs beyond
+    // 2^53 apart.
+    private static int compareNumbers(Number a, Number b) {
+        return a instanceof Long x && b instanceof Long y
+                ? Long.compare(x, y)
+                : Double.compare(a.doubleValue(), b.doubleValue());
+    }
+
+    // Integers add up to an integer so the column stays an integer column;
+    // a sum that overflows a long, or any floating point number among the
+    // values, makes it a double.
+    private static Number sum(List<Number> numbers) {
+        long integers = 0;
+        boolean exact = true;
+        double total = 0;
+        for (Number number : numbers) {
+            total += number.doubleValue();
+            if (exact && number instanceof Long value) {
+                try {
+                    integers = Math.addExact(integers, value);
+                } catch (ArithmeticException e) {
+                    exact = false;
+                }
+            } else {
+                exact = false;
+            }
+        }
+
+        // The casts keep the two results apart: without them the conditional
+        // would promote the long to a double.
+        return exact ? (Number) integers : (Number) total;
     }
 
     /**
@@ -241,6 +365,15 @@ public class AttributeEncoder {
         return cells.stream()
                 .map(Object::toString)
                 .collect(Collectors.joining(ColumnAccessor.VALUE_SEPARATOR));
+    }
+
+    /**
+     * The number of features on which a numeric aggregate left out values
+     * that are not numbers for {@code outputColumn}.
+     */
+    long getSkippedNonNumbers(String outputColumn) {
+        AtomicLong count = skippedNonNumbers.get(outputColumn);
+        return count != null ? count.get() : 0;
     }
 
     /** The number of features on which several numbers were joined for {@code outputColumn}. */

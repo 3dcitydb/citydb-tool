@@ -140,6 +140,36 @@ class AttributeProjectionRailwaySceneIT extends AbstractRailwaySceneExportIT {
     }
 
     @Test
+    void numericAggregatesComputeOverTheValuesOfAPath() {
+        // The database IDs of the boundary surfaces are the one numeric value
+        // every sub-feature is sure to have. The IDs themselves are not
+        // pinned, only how the aggregates relate to each other.
+        Map<String, Object> values = extract(BUILDING_ID,
+                "N=COUNT(core:boundary.core:id)",
+                "LOW=MIN(core:boundary.core:id)",
+                "HIGH=max(core:boundary.core:id)",
+                "TOTAL=SUM(core:boundary.core:id)",
+                "MEAN=AVG(core:boundary.core:id)",
+                "NAMES=SUM(core:boundary.core:name)",
+                "AREA=MAX(core:boundary.gen:area)");
+
+        long count = (Long) values.get("N");
+        long low = (Long) values.get("LOW");
+        long high = (Long) values.get("HIGH");
+        long total = (Long) values.get("TOTAL");
+        double mean = (Double) values.get("MEAN");
+        assertEquals(8L, count);
+        assertTrue(low > 0 && low < high, values.toString());
+        assertTrue(total >= count * low && total <= count * high, values.toString());
+        assertEquals((double) total / count, mean, 1e-9);
+        // Names are text: nothing to add up, so no value rather than zero.
+        assertFalse(values.containsKey("NAMES"));
+        // The example of the help text: it resolves as a generic attribute
+        // of the boundary surfaces, which this building does not have.
+        assertFalse(values.containsKey("AREA"));
+    }
+
+    @Test
     void stepPredicatesFilterAndThePositionCountsWithinOneType() {
         Map<String, Object> values = extract(BUILDING_ID,
                 "ROOF_1=core:boundary.con:RoofSurface[core:name = 'Roof 1'].core:name",

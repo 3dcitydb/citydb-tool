@@ -27,7 +27,9 @@ import java.util.Objects;
  * </pre>
  * A path that yields several values for a feature writes all of them,
  * joined into one string, unless it is wrapped in {@code FIRST()},
- * {@code LAST()} or {@code COUNT()}.
+ * {@code LAST()} or {@code COUNT()}, or in one of the numeric aggregates
+ * {@code MIN()}, {@code MAX()}, {@code SUM()} and {@code AVG()}
+ * ({@code MAX_AREA=MAX(core:boundary.gen:area)}).
  * <p>
  * What is shared with a filter is the syntax and the name resolution, not
  * everything:
@@ -110,9 +112,10 @@ public final class AttributeProjection {
 
     /**
      * Output column names in declaration order. Used by
-     * {@link AttributeEncoder#finalizeFields} both to preserve the
-     * user-typed column order in the attribute schema and to fire the
-     * zero-match WARN at finalize time (declared but never populated).
+     * {@link AttributeEncoder#finalizeFields} to make each of them a field
+     * of the attribute schema in the user-typed order, and to fire the
+     * zero-match WARN at finalize time for one that is declared but never
+     * populated (it is exported empty).
      */
     public List<String> declaredOutputColumns() {
         List<String> names = new ArrayList<>(mappings.size());
@@ -167,6 +170,30 @@ public final class AttributeProjection {
          * Zero is a value; unlike the others it also counts sub-features,
          * addresses and complex attributes, which have no value of their own.
          */
-        COUNT
+        COUNT,
+        /**
+         * Smallest number. Like the other numeric aggregates it looks at
+         * the numbers among the values only: a value that is not a number
+         * (a string, even one that reads as a number, a timestamp, an
+         * array written as text) is left out, and there is no value when
+         * no number remains. A boolean counts as the 1 or 0 it is written
+         * as. The value is returned as it is stored, so an integer stays
+         * an integer; integers and floating point numbers are compared by
+         * value. A NaN stored in the database is not left out: it ranks
+         * above every number, so it is the result of {@code MAX}, never
+         * that of {@code MIN}, and it makes {@code SUM} and {@code AVG}
+         * NaN. Both writers treat NaN as a missing value.
+         */
+        MIN,
+        /** Largest number; see {@link #MIN}. */
+        MAX,
+        /**
+         * Sum of the numbers. A {@code Long} when all of them are integers
+         * and adding them up in order never overflows one, a
+         * {@code Double} otherwise.
+         */
+        SUM,
+        /** Arithmetic mean of the numbers, always a {@code Double}. */
+        AVG
     }
 }
