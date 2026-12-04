@@ -43,7 +43,11 @@ public class AttributeOptions implements Option {
                     "therefore becomes a text column as soon as one feature has several values " +
                     "(a warning names such columns). Wrap the path in FIRST() or LAST() to keep " +
                     "a single value, or in COUNT() to write their number " +
-                    "('ROOFS=COUNT(core:boundary.con:RoofSurface)'). A path that ends on a " +
+                    "('ROOFS=COUNT(core:boundary.con:RoofSurface)'). MIN(), MAX(), SUM() and AVG() " +
+                    "compute one number from the numeric values ('MAX_AREA=MAX(core:boundary.gen:area)') " +
+                    "and leave out all others, including numbers stored as text (a warning names " +
+                    "columns where that happened). " +
+                    "A path that ends on a " +
                     "sub-feature, an address, an appearance, a geometry or a complex attribute " +
                     "without a value has nothing to write and is only accepted inside COUNT(). " +
                     "Step conditions support " +
