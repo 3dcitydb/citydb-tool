@@ -79,6 +79,13 @@ class AttributeProjectionParserTest {
     void theExpressionMustBeASinglePropertyPath() {
         assertFails("h=", "property path of output column 'h' is empty");
         assertFails("h=COUNT()", "property path of output column 'h' is empty");
+        // The numeric aggregates are recognised as wrappers too, however they
+        // are capitalised; otherwise the CQL2 parser would reject them as
+        // unknown functions.
+        assertFails("h=MIN()", "property path of output column 'h' is empty");
+        assertFails("h=max( )", "property path of output column 'h' is empty");
+        assertFails("h=Sum()", "property path of output column 'h' is empty");
+        assertFails("h=AVG()", "property path of output column 'h' is empty");
         // A comparison is a filter, not a path; conditions belong in brackets.
         assertFails("h=con:height > 20", "expected a property path");
         assertFails("h='text'", "expected a property path");

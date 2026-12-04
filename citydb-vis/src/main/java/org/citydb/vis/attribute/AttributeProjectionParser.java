@@ -26,7 +26,8 @@ import java.util.regex.Pattern;
  * <pre>
  *   mapping     := output_col '=' expression
  *   expression  := path | aggregate '(' path ')'
- *   aggregate   := 'FIRST' | 'LAST' | 'COUNT' | 'ALL'      (case-insensitive; ALL when omitted)
+ *   aggregate   := 'FIRST' | 'LAST' | 'COUNT' | 'ALL'
+ *                | 'MIN' | 'MAX' | 'SUM' | 'AVG'           (case-insensitive; ALL when omitted)
  *   path        := a CQL2 property reference, e.g.
  *                  con:height
  *                  con:height.con:value.core:uom
@@ -53,7 +54,7 @@ final class AttributeProjectionParser {
     // start with "name(", so the wrapper is recognised textually before the
     // rest is handed to the CQL2 parser (which only knows its own functions).
     private static final Pattern AGGREGATE = Pattern.compile(
-            "^(FIRST|LAST|COUNT|ALL)\\s*\\((.*)\\)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+            "^(FIRST|LAST|COUNT|ALL|MIN|MAX|SUM|AVG)\\s*\\((.*)\\)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
     private AttributeProjectionParser() {
     }
