@@ -17,6 +17,8 @@
 - Added the `databaseType` property to the connection details in the JSON output of the `connect` and `info`
   commands.
 - Added the `--texture-buckets` option to the `export` commands for distributing texture files over subfolders.
+- The Oracle database adapter is now shipped with the distribution in the `extensions` folder, so that Oracle
+  databases can be used out of the box via `--db-type oracle`.
 
 ### Changed
 - **Breaking**: Java 21 is now the minimum required version for using citydb-tool.
