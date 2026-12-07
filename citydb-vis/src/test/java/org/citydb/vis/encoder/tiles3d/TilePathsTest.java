@@ -48,7 +48,7 @@ class TilePathsTest {
     void fileNamesJoinPathSegments() {
         assertEquals("0.glb", TilePaths.tileFile(new int[]{0}));
         assertEquals("0/2/0.glb", TilePaths.tileFile(new int[]{0, 2, 0}));
-        assertEquals("0/2/0.json", TilePaths.subtreeFile(new int[]{0, 2, 0}));
+        assertEquals("0/2/0.json", TilePaths.subtreeFile(new int[]{0, 2, 0}, ".json"));
         assertEquals("", TilePaths.parentDir(new int[]{0}));
         assertEquals("0/2", TilePaths.parentDir(new int[]{0, 2, 0}));
     }
@@ -58,18 +58,18 @@ class TilePathsTest {
         // subtrees/0.json sits in subtrees/ — the URI to the child file
         // subtrees/0/1.json is "0/1.json".
         assertEquals("0/1.json",
-                TilePaths.relativeSubtreeUri(new int[]{0}, new int[]{0, 1}));
+                TilePaths.relativeSubtreeUri(new int[]{0}, new int[]{0, 1}, ".json"));
         // subtrees/0/1.json sits in subtrees/0/ — the URI to the grandchild
         // subtrees/0/1/2.json drops the shared "0/" prefix.
         assertEquals("1/2.json",
-                TilePaths.relativeSubtreeUri(new int[]{0, 1}, new int[]{0, 1, 2}));
+                TilePaths.relativeSubtreeUri(new int[]{0, 1}, new int[]{0, 1, 2}, ".json"));
     }
 
     @Test
     void nonDescendantTargetsAreRejected() {
         assertThrows(IllegalArgumentException.class, () ->
-                TilePaths.relativeSubtreeUri(new int[]{0, 1}, new int[]{0, 2, 0}));
+                TilePaths.relativeSubtreeUri(new int[]{0, 1}, new int[]{0, 2, 0}, ".json"));
         assertThrows(IllegalArgumentException.class, () ->
-                TilePaths.relativeSubtreeUri(new int[]{0, 1}, new int[]{0, 1}));
+                TilePaths.relativeSubtreeUri(new int[]{0, 1}, new int[]{0, 1}, ".json"));
     }
 }

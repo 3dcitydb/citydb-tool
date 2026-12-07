@@ -3,7 +3,7 @@
  * Copyright Stuttgart University of Applied Sciences (HFT Stuttgart) <https://www.hft-stuttgart.de>
  */
 
-package org.citydb.vis.model.tiles3d;
+package org.citydb.vis.model.tiles3d.v1_1;
 
 import org.citydb.vis.scene.BoundingVolume;
 
@@ -12,10 +12,6 @@ import org.citydb.vis.scene.BoundingVolume;
  * {@code [west, south, east, north, minHeight, maxHeight]} in radians/meters.
  */
 public record TileBoundingVolume(double[] region) {
-
-    public static TileBoundingVolume fromExtent(double[] extent) {
-        return region(extent[0], extent[1], extent[2], extent[3], extent[4], extent[5]);
-    }
 
     /**
      * Create a region bounding volume from a {@link BoundingVolume}.

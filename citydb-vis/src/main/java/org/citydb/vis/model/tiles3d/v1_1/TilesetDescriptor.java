@@ -3,9 +3,10 @@
  * Copyright Stuttgart University of Applied Sciences (HFT Stuttgart) <https://www.hft-stuttgart.de>
  */
 
-package org.citydb.vis.model.tiles3d;
+package org.citydb.vis.model.tiles3d.v1_1;
 
 import org.citydb.vis.model.AttrField;
+import org.citydb.vis.model.tiles3d.MetadataSchema;
 
 import java.util.List;
 
@@ -27,11 +28,11 @@ public class TilesetDescriptor {
      * Create a root tileset descriptor with schema and a single external-ref
      * child pointing to the aggregation root's subtree file. The child sets
      * no refine of its own and inherits the root's {@code REPLACE}. The
-     * writer passes a {@code null} transform (identity): placement into
-     * ECEF happens per cell, see {@code TilesetSerializer.writeRootTileset}.
+     * emitter passes a {@code null} transform (identity): placement into
+     * ECEF happens per cell, see {@code Tileset11Emitter}.
      */
     public static TilesetDescriptor ofRoot(double geometricError,
-                                           double[] extent,
+                                           TileBoundingVolume boundingVolume,
                                            double[] transform,
                                            List<AttrField> attrFields,
                                            TileBoundingVolume childBoundingVolume,
@@ -42,8 +43,7 @@ public class TilesetDescriptor {
         d.schema = MetadataSchema.of(attrFields);
         d.geometricError = geometricError;
 
-        TileNode rootTile = TileNode.ofRoot(
-                TileBoundingVolume.fromExtent(extent), geometricError, transform);
+        TileNode rootTile = TileNode.ofRoot(boundingVolume, geometricError, transform);
         rootTile.addChild(TileNode.ofContent(
                 childBoundingVolume, childGeometricError, childUri));
 
