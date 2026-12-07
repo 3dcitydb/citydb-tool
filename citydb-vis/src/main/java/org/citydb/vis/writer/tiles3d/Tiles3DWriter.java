@@ -21,11 +21,12 @@ import org.citydb.vis.attribute.AttributeEncoder;
 import org.citydb.vis.encoder.tiles3d.GlbEncoder;
 import org.citydb.vis.encoder.tiles3d.InstancedAtlas;
 import org.citydb.vis.encoder.tiles3d.TilePaths;
+import org.citydb.vis.encoder.tiles3d.TilesetEmitter;
 import org.citydb.vis.encoder.tiles3d.TilesetSerializer;
+import org.citydb.vis.encoder.tiles3d.v1_1.Tileset11Emitter;
 import org.citydb.vis.model.AttrField;
 import org.citydb.vis.scene.SceneNode;
 import org.citydb.vis.util.FileHelper;
-import org.citydb.vis.util.GeoTransform;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -49,12 +50,14 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Extends the format-agnostic {@link VisWriter} pipeline with 3D Tiles output:
  * per-node GLB files (hand-written glTF 2.0 Binary with {@code EXT_mesh_features}
  * and {@code EXT_structural_metadata}), and a multi-level tileset hierarchy
- * ({@code tileset.json} + {@code subtrees/*.json}).
+ * ({@code tileset.json} + {@code subtrees/*.json}). The tileset files are
+ * written by a {@link TilesetEmitter}; this is the one place that picks the
+ * emitter, and with it the 3D Tiles version of the tileset files.
  * <p>
  * The tileset hierarchy lazy-loads the scene via two nested layers: a
  * spatial aggregation tree grouping populated grid cells (built once by
  * the shared {@link org.citydb.vis.pipeline.stages.AggregationStage}),
- * and a per-level subtree split emitted by {@link TilesetSerializer}
+ * and a per-level subtree split decided by {@link TilesetSerializer}
  * that gives every aggregation node its own {@code subtree.json} and
  * keeps each file uniformly shaped (root + direct children). The root
  * {@code tileset.json} stays at a single external ref regardless of
@@ -62,20 +65,22 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>
  * <b>Coordinate system:</b> all GLB vertex positions are in a local ENU
  * (East-North-Up) frame relative to their grid cell's center. Each cell root
- * carries its own ENU-to-ECEF {@code transform}, tangent to the WGS84
- * ellipsoid at that cell center; descendants inherit it via 3D Tiles'
- * hierarchical transform composition (aggregation nodes and the root tile
- * stay identity). Anchoring per cell keeps vertex magnitudes bounded by the
- * cell size (float32-safe at any dataset extent) and re-establishes the
- * tangent plane at every cell, so Earth curvature does not lift cells far
- * from the dataset center off the ground; a single dataset-wide transform
- * would float them by the sagitta d²/2R (tens to hundreds of metres for
- * cells tens of kilometres from the dataset center).
+ * is anchored at its cell center, which the emitter turns into an ENU-to-ECEF
+ * {@code transform}, tangent to the WGS84 ellipsoid at that cell center;
+ * descendants inherit it via 3D Tiles' hierarchical transform composition
+ * (aggregation nodes and the root tile stay identity). Anchoring per cell
+ * keeps vertex magnitudes bounded by the cell size (float32-safe at any
+ * dataset extent) and re-establishes the tangent plane at every cell, so
+ * Earth curvature does not lift cells far from the dataset center off the
+ * ground; a single dataset-wide transform would float them by the sagitta
+ * d²/2R (tens to hundreds of metres for cells tens of kilometres from the
+ * dataset center).
  */
 public class Tiles3DWriter extends VisWriter {
     private final Logger logger = LoggerFactory.getLogger(Tiles3DWriter.class);
     private final Tiles3DFormatOptions formatOptions;
     private final GlbEncoder glbEncoder;
+    private final TilesetEmitter tilesetEmitter;
     private final TilesetSerializer tilesetSerializer;
     // JPEG bytes per prototype atlas page, shared across the parallel
     // per-node writes (identity-keyed: page instances are canonical per
@@ -97,7 +102,8 @@ public class Tiles3DWriter extends VisWriter {
         super(outputFile, formatOptions, attributeEncoder, writeOptions);
         this.formatOptions = formatOptions;
         this.glbEncoder = new GlbEncoder();
-        this.tilesetSerializer = new TilesetSerializer();
+        this.tilesetEmitter = new Tileset11Emitter();
+        this.tilesetSerializer = new TilesetSerializer(tilesetEmitter);
     }
 
     /**
@@ -142,8 +148,8 @@ public class Tiles3DWriter extends VisWriter {
         double[] extent = ctx.extent();
         List<AttrField> attrFields = ctx.attrFields();
         Path outputDir = FileHelper.stripExtension(getOutputFile().getFile());
-        Path tilesDir = outputDir.resolve("tiles");
-        Path subtreesDir = outputDir.resolve("subtrees");
+        Path tilesDir = outputDir.resolve(TilePaths.TILES_DIR);
+        Path subtreesDir = outputDir.resolve(TilePaths.SUBTREES_DIR);
         try {
             Files.createDirectories(tilesDir);
             Files.createDirectories(subtreesDir);
@@ -159,20 +165,19 @@ public class Tiles3DWriter extends VisWriter {
         SceneNode aggRoot = globalRoot.getChildren().get(0);
         Map<Integer, int[]> tilePaths = TilePaths.buildPathIndex(aggRoot);
 
-        // Per-cell placement: each populated grid cell (cell root) gets its own
-        // ENU-to-ECEF transform tangent to the WGS84 ellipsoid at the cell
-        // center. A single dataset-wide transform would be tangent at one point
+        // Per-cell placement: each populated grid cell (cell root) is anchored
+        // at its own center, from which the tileset emitter derives a
+        // transform tangent to the WGS84 ellipsoid at the cell center. A
+        // single dataset-wide transform would be tangent at one point
         // only, and cells far from it would float above the ground by the
         // Earth-curvature sagitta d²/2R (hundreds of metres at state scale).
         // cellRootGridCoords' keys are exactly the cell-root node indices.
         Set<Integer> cellRootIndices = ctx.cellRootGridCoords().keySet();
-        Map<Integer, double[]> cellTransforms = new HashMap<>();
         Map<Integer, double[]> cellAnchors = new HashMap<>();
         for (int cellRootIndex : cellRootIndices) {
             var bv = allNodes.get(cellRootIndex).getBoundingVolume();
             double[] anchor = {bv.getCenterX(), bv.getCenterY(), bv.getCenterZ()};
             cellAnchors.put(cellRootIndex, anchor);
-            cellTransforms.put(cellRootIndex, GeoTransform.enuToEcefMatrix(anchor));
         }
 
         // Map every mesh node to its cell root's anchor by walking up the tree.
@@ -203,7 +208,7 @@ public class Tiles3DWriter extends VisWriter {
                 node -> writeNodeGlb(node, tilesDir, tilePaths, attrFields,
                         nodeAnchor.get(node.getIndex())));
 
-        logger.info("Writing sub-tileset files and root tileset.json...");
+        logger.info("Writing sub-tileset files and root {}...", tilesetEmitter.entryFileName());
         try {
             // Write sub-tilesets (tree-based spatial split) starting at the
             // aggregation root; the writer recurses through the aggregation
@@ -213,24 +218,24 @@ public class Tiles3DWriter extends VisWriter {
             // on-screen MBS radius exceeds screenPixelThreshold pixels (assuming
             // Cesium's default runtime maximumScreenSpaceError = 16).
             // screenPixelThreshold == 0 is the "always refine" sentinel: pass
-            // POSITIVE_INFINITY so TileNode.computeGeometricError emits a
+            // POSITIVE_INFINITY so TilesetSerializer.computeGeometricError emits a
             // finite "always-refine" geometric error (Infinity is not valid
             // JSON) and the runtime always loads the leaves.
             double pixelThreshold = getFormatOptions().getScreenPixelThreshold();
             double geRatio = pixelThreshold > 0 ? 16.0 / pixelThreshold : Double.POSITIVE_INFINITY;
             AtomicInteger subtreeFileCount = new AtomicInteger();
             tilesetSerializer.writeSubTileset(subtreesDir, aggRoot,
-                    effectiveMeshIndices, tilePaths, cellTransforms,
+                    effectiveMeshIndices, tilePaths, cellAnchors,
                     subtreeFileCount, geRatio);
 
-            // Write root tileset.json: a single external ref to the aggregation
+            // Write the root tileset: a single external ref to the aggregation
             // root's subtree file keeps the root bounded independent of cell count.
             // The root tile is identity; ECEF placement is per cell (see above).
             tilesetSerializer.writeRootTileset(outputDir, globalRoot, aggRoot,
                     extent, attrFields, tilePaths, geRatio);
 
-            logger.info("3D Tiles output: {} tiles, {} sub-tileset files, tileset.json written.",
-                    effectiveMeshIndices.size(), subtreeFileCount.get());
+            logger.info("3D Tiles output: {} tiles, {} sub-tileset files, {} written.",
+                    effectiveMeshIndices.size(), subtreeFileCount.get(), tilesetEmitter.entryFileName());
         } catch (IOException e) {
             throw new VisExportException("Failed to write 3D Tiles tileset.", e);
         }

@@ -26,9 +26,21 @@ import java.util.Map;
  * <p>
  * Example: aggregation root at {@code [0]} &rarr; its third child at
  * {@code [0, 2]} &rarr; that child's first child at {@code [0, 2, 0]}
- * maps to tile file {@code "0/2/0.glb"} and subtree file {@code "0/2/0.json"}.
+ * maps to tile file {@code "0/2/0.glb"} and, with the extension
+ * {@code ".json"}, to subtree file {@code "0/2/0.json"}.
+ * <p>
+ * The extension of subtree files depends on the 3D Tiles version and is
+ * passed in by the caller; the directory layout is the same for all versions.
  */
 public final class TilePaths {
+    /**
+     * Directory of the tile content files, relative to the output directory.
+     */
+    public static final String TILES_DIR = "tiles";
+    /**
+     * Directory of the subtree files, relative to the output directory.
+     */
+    public static final String SUBTREES_DIR = "subtrees";
 
     private TilePaths() {
     }
@@ -59,8 +71,12 @@ public final class TilePaths {
         return format(path, 0, path.length, ".glb");
     }
 
-    public static String subtreeFile(int[] path) {
-        return format(path, 0, path.length, ".json");
+    /**
+     * File name of a node's subtree file below {@link #SUBTREES_DIR};
+     * {@code extension} includes the leading dot.
+     */
+    public static String subtreeFile(int[] path, String extension) {
+        return format(path, 0, path.length, extension);
     }
 
     /**
@@ -74,15 +90,16 @@ public final class TilePaths {
     /**
      * Compute the relative URI from a subtree file at {@code from} to a
      * descendant subtree file at {@code to}. {@code to} must be a strict
-     * descendant of {@code from} in the scene tree.
+     * descendant of {@code from} in the scene tree. {@code extension} is the
+     * subtree file extension including the leading dot.
      */
-    public static String relativeSubtreeUri(int[] from, int[] to) {
+    public static String relativeSubtreeUri(int[] from, int[] to, String extension) {
         if (from.length >= to.length
                 || !Arrays.equals(from, 0, from.length, to, 0, from.length)) {
             throw new IllegalArgumentException(
                     "to must be a descendant of from in the scene tree");
         }
-        return format(to, from.length - 1, to.length, ".json");
+        return format(to, from.length - 1, to.length, extension);
     }
 
     private static String format(int[] path, int start, int end, String extension) {

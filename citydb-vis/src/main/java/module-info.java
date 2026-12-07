@@ -16,6 +16,7 @@ module org.citydb.vis {
 
     opens org.citydb.vis.model.i3s to tools.jackson.databind;
     opens org.citydb.vis.model.tiles3d to tools.jackson.databind;
+    opens org.citydb.vis.model.tiles3d.v1_1 to tools.jackson.databind;
     opens org.citydb.vis.options to tools.jackson.databind;
 
     provides org.citydb.io.IOAdapter with
