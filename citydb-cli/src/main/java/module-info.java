@@ -1,12 +1,12 @@
 module org.citydb.cli {
     requires org.citydb.config;
     requires org.citygml4j.core;
-    requires org.citydb.io.citygml;
     requires org.apache.logging.log4j.core;
     requires org.apache.logging.log4j.jul;
     requires org.citydb.database.postgres;
     requires transitive org.citydb.database;
     requires transitive org.citydb.io;
+    requires transitive org.citydb.io.citygml;
     requires transitive org.citydb.operation;
     requires transitive org.citydb.plugin;
     requires transitive org.citydb.query;

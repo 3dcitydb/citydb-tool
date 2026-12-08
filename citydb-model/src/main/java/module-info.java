@@ -1,5 +1,5 @@
 module org.citydb.model {
-    requires org.citydb.config;
+    requires transitive org.citydb.config;
 
     exports org.citydb.model.address;
     exports org.citydb.model.appearance;
