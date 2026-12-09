@@ -124,8 +124,8 @@ public class Query {
         return this;
     }
 
-    public Optional<Validity> getValidity() {
-        return Optional.ofNullable(validity);
+    public Validity getValidity() {
+        return validity != null ? validity : Validity.valid();
     }
 
     public Query setValidity(Validity validity) {

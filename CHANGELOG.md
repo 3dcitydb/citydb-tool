@@ -3,6 +3,11 @@
 ## [Unreleased]
 
 ### Added
+- The Oracle database adapter is now shipped with the distribution in the `extensions` folder, so that Oracle databases can be used out of the box via `--db-type oracle`.
+
+## [2.0.0] - 2026-12-09
+
+### Added
 - Added the `--lod` and `--lod-mode` options to the `import citygml` and `import cityjson` commands for filtering
   geometries by LoD.
 - Added support for defining a mapping of CityJSON LoDs in the `import cityjson` command.
@@ -17,8 +22,6 @@
 - Added the `databaseType` property to the connection details in the JSON output of the `connect` and `info`
   commands.
 - Added the `--texture-buckets` option to the `export` commands for distributing texture files over subfolders.
-- The Oracle database adapter is now shipped with the distribution in the `extensions` folder, so that Oracle
-  databases can be used out of the box via `--db-type oracle`.
 
 ### Changed
 - **Breaking**: Java 21 is now the minimum required version for using citydb-tool.
@@ -41,7 +44,8 @@
 - **Breaking**: The `TempTableHelper` interface has the new methods `getSchema` and `getCreateTempTableIndex`, so
   that the database adapter decides in which schema temporary tables and their indexes are created.
 - **Breaking**: Validity settings are now part of the query. In the JSON configuration, `validityOptions` moved to
-  `query.validity`.
+  `query.validity`. A query without validity settings selects valid features only. Previously, a query executed
+  through the API selected all features. Use `Validity.all()` to select all features.
 - **Breaking**: Renamed the `databaseName` property of database connections to `databaseType`, both in the JSON
   configuration and in the `ConnectionDetails` API.
 - **Breaking**: Added the abstract `modulo` method to `OperationHelper`, which database adapters must implement.
@@ -256,7 +260,8 @@
 
 This is the initial release of citydb-tool.
 
-[Unreleased]: https://github.com/3dcitydb/citydb-tool/compare/v1.4.1..HEAD
+[Unreleased]: https://github.com/3dcitydb/citydb-tool/compare/v2.0.0..HEAD
+[2.0.0]: https://github.com/3dcitydb/citydb-tool/releases/tag/v2.0.0
 [1.4.1]: https://github.com/3dcitydb/citydb-tool/releases/tag/v1.4.1
 [1.4.0]: https://github.com/3dcitydb/citydb-tool/releases/tag/v1.4.0
 [1.3.2]: https://github.com/3dcitydb/citydb-tool/releases/tag/v1.3.2

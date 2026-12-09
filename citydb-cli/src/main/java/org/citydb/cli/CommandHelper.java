@@ -28,7 +28,6 @@ import org.citydb.io.IOAdapter;
 import org.citydb.io.IOAdapterException;
 import org.citydb.io.IOAdapterManager;
 import org.citydb.io.InputFiles;
-import org.citydb.model.feature.Validity;
 import org.citydb.plugin.Extension;
 import org.citydb.plugin.PluginManager;
 import org.citydb.query.Query;
@@ -169,13 +168,9 @@ public class CommandHelper {
     }
 
     public Query setValidity(Query query, ValidityOptions validityOptions) {
-        if (validityOptions != null) {
-            query.setValidity(validityOptions.getValidity());
-        } else if (query.getValidity().isEmpty()) {
-            query.setValidity(Validity.valid());
-        }
-
-        return query;
+        return validityOptions != null
+                ? query.setValidity(validityOptions.getValidity())
+                : query;
     }
 
     public String getFormattedSql(SqlObject object, DatabaseAdapter adapter) {

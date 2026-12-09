@@ -1,5 +1,5 @@
 module org.citydb.plugin {
-    requires org.citydb.core;
+    requires transitive org.citydb.core;
 
     exports org.citydb.plugin;
     exports org.citydb.plugin.metadata;

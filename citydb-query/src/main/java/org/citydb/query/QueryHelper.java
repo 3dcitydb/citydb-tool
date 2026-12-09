@@ -17,7 +17,7 @@ import java.time.OffsetDateTime;
 public class QueryHelper {
 
     public static Query getAllTopLevelFeatures() {
-        return new Query();
+        return new Query().setValidity(Validity.all());
     }
 
     public static Query getValidTopLevelFeatures(ValidityReference reference) {

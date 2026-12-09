@@ -55,7 +55,7 @@ public class ExportHelper {
         schemaMapping = adapter.getSchemaAdapter().getSchemaMapping();
         targetSrs = adapter.getGeometryAdapter().getSrsHelper().getSpatialReference(options.getTargetSrs().orElse(null))
                 .orElse(adapter.getDatabaseMetadata().getSpatialReference());
-        validityFilter = new ValidityFilter(options.getValidity().orElse(null));
+        validityFilter = new ValidityFilter(options.getValidity());
         lodFilter = new LodFilter(options.getLodOptions().orElseGet(LodOptions::new));
         postprocessor = new Postprocessor(this);
         tableHelper = new TableHelper(this);

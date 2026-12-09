@@ -26,11 +26,10 @@ public class ValidityFilter {
     }
 
     public ValidityFilter(Validity validity) {
-        Validity options = validity != null ? validity : Validity.valid();
-        reference = options.getReference();
-        timestamp = options.getAt().orElse(null);
-        lenient = options.isLenient();
-        mode = switch (options.getMode()) {
+        reference = validity.getReference();
+        timestamp = validity.getAt().orElse(null);
+        lenient = validity.isLenient();
+        mode = switch (validity.getMode()) {
             case VALID -> timestamp != null ? Mode.VALID_AT : Mode.VALID;
             case INVALID -> timestamp != null ? Mode.INVALID_AT : Mode.INVALID;
             case ALL -> Mode.ALL;
