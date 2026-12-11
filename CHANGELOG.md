@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- The Oracle database adapter is now shipped with the distribution in the `extensions` folder, so that Oracle databases can be used out of the box via `--db-type oracle`.
+
 ## [2.0.0] - 2026-12-09
 
 ### Added
