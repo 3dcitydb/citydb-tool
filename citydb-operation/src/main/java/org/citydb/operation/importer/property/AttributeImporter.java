@@ -63,19 +63,19 @@ public class AttributeImporter extends PropertyImporter {
         if (attribute.hasProperties()) {
             for (Property<?> child : attribute.getProperties().getAll()) {
                 switch (child) {
-                    case Attribute childAttribute -> doImport(childAttribute, parentId, featureId);
+                    case Attribute childAttribute -> doImport(childAttribute, propertyId, featureId);
                     case FeatureProperty property -> tableHelper.getOrCreateImporter(FeaturePropertyImporter.class)
-                            .doImport(property, parentId, featureId);
+                            .doImport(property, propertyId, featureId);
                     case GeometryProperty property -> tableHelper.getOrCreateImporter(GeometryPropertyImporter.class)
-                            .doImport(property, parentId, featureId);
+                            .doImport(property, propertyId, featureId);
                     case ImplicitGeometryProperty property ->
                             tableHelper.getOrCreateImporter(ImplicitGeometryPropertyImporter.class)
-                                    .doImport(property, parentId, featureId);
+                                    .doImport(property, propertyId, featureId);
                     case AppearanceProperty property ->
                             tableHelper.getOrCreateImporter(AppearancePropertyImporter.class)
-                                    .doImport(property, parentId, featureId);
+                                    .doImport(property, propertyId, featureId);
                     case AddressProperty property -> tableHelper.getOrCreateImporter(AddressPropertyImporter.class)
-                            .doImport(property, parentId, featureId);
+                            .doImport(property, propertyId, featureId);
                     case null -> {
                     }
                 }
