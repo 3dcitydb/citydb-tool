@@ -5,7 +5,8 @@
 ### Fixed
 - Fixed an issue where surface data was lost during import when it was referenced via XLink but defined in an
   appearance excluded by the theme filter.
-- Fixed an issue where properties nested more than two levels deep were assigned to the wrong parent during import, which flattened the hierarchy of nested attributes.
+- Fixed an issue where properties nested more than two levels deep were assigned to the wrong parent during import,
+  which flattened the hierarchy of nested attributes.
 
 ## [2.0.0] - 2026-12-09
 
