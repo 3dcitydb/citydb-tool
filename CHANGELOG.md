@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+- Fixed an issue where surface data was lost during import when it was referenced via XLink but defined in an
+  appearance excluded by the theme filter.
+
 ## [2.0.0] - 2026-12-09
 
 ### Added
