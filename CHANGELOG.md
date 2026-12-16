@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+- Added the `schema describe` command for showing the feature types and data types of the database schema with their
+  properties, supertypes and subtypes, either on the console or as JSON.
+- Added API support for describing feature types and data types with the new `SchemaDescriber`.
+
 ### Fixed
 - Fixed an issue where surface data was lost during import when it was referenced via XLink but defined in an
   appearance excluded by the theme filter.

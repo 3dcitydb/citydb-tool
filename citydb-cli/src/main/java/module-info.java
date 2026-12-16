@@ -39,6 +39,8 @@ module org.citydb.cli {
     exports org.citydb.cli.index.options;
     exports org.citydb.cli.index.status;
     exports org.citydb.cli.info;
+    exports org.citydb.cli.schema;
+    exports org.citydb.cli.schema.describe;
     exports org.citydb.cli.util;
 
     opens org.citydb.cli to info.picocli;
@@ -60,4 +62,6 @@ module org.citydb.cli {
     opens org.citydb.cli.index.options to info.picocli;
     opens org.citydb.cli.index.status to info.picocli;
     opens org.citydb.cli.info to info.picocli;
+    opens org.citydb.cli.schema to info.picocli;
+    opens org.citydb.cli.schema.describe to info.picocli;
 }
