@@ -3,59 +3,88 @@
   "$id": "https://3dcitydb.org/citydb-tool/json-schema/@major@.@minor@/schema-description.schema.json",
   "title": "Schema description schema",
   "description": "JSON schema for the descriptions of feature types and data types.",
-  "type": "array",
-  "items": {
-    "type": "object",
-    "additionalProperties": false,
-    "required": [
-      "name",
-      "kind",
-      "abstract"
-    ],
-    "properties": {
-      "name": {
-        "type": "string"
-      },
-      "kind": {
-        "type": "string",
-        "enum": [
-          "featureType",
-          "dataType"
-        ]
-      },
-      "description": {
-        "type": "string"
-      },
-      "abstract": {
-        "type": "boolean"
-      },
-      "topLevel": {
-        "type": "boolean"
-      },
-      "valueType": {
-        "$ref": "#/$defs/valueType"
-      },
-      "arrayType": {
-        "$ref": "#/$defs/arrayType"
-      },
-      "valueProperty": {
-        "type": "string"
-      },
-      "superType": {
-        "type": "string"
-      },
-      "subTypes": {
-        "type": "array",
-        "items": {
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "database",
+    "types"
+  ],
+  "properties": {
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
           "type": "string"
         }
-      },
-      "properties": {
-        "$ref": "#/$defs/properties"
+      }
+    },
+    "types": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/type"
       }
     }
   },
   "$defs": {
+    "type": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "abstract"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "featureType",
+            "dataType"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "abstract": {
+          "type": "boolean"
+        },
+        "topLevel": {
+          "type": "boolean"
+        },
+        "valueType": {
+          "$ref": "#/$defs/valueType"
+        },
+        "arrayType": {
+          "$ref": "#/$defs/arrayType"
+        },
+        "valueProperty": {
+          "type": "string"
+        },
+        "superType": {
+          "type": "string"
+        },
+        "subTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "properties": {
+          "$ref": "#/$defs/properties"
+        }
+      }
+    },
     "valueType": {
       "type": "string",
       "enum": [

@@ -21,10 +21,14 @@ public class SchemaJsonBuilder {
         return new SchemaJsonBuilder();
     }
 
-    public ArrayNode build(List<TypeDescription> types) {
-        ArrayNode array = Json.arrayNode();
+    public ObjectNode build(DatabaseDescription database, List<TypeDescription> types) {
+        ObjectNode object = Json.objectNode();
+        object.putObject("database")
+                .put("name", database.name())
+                .put("version", database.version().toString());
+        ArrayNode array = object.putArray("types");
         types.forEach(type -> array.add(build(type)));
-        return array;
+        return object;
     }
 
     public ObjectNode build(TypeDescription type) {

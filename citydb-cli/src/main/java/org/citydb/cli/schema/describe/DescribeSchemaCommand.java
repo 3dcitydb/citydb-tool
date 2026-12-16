@@ -63,7 +63,8 @@ public class DescribeSchemaCommand implements Command {
         if (outputOptions.isOutputSpecified()) {
             logger.info("Writing schema descriptions as JSON to {}.", outputOptions);
             try (OutputStream stream = outputOptions.openStream()) {
-                JsonMapping.prettyMapper().writeValue(stream, SchemaJsonBuilder.newInstance().build(types));
+                JsonMapping.prettyMapper().writeValue(stream, SchemaJsonBuilder.newInstance()
+                        .build(describer.getDatabase(), types));
             } catch (Exception e) {
                 throw new ExecutionException("Failed to write schema descriptions as JSON.", e);
             }

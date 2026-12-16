@@ -5,6 +5,7 @@
 
 package org.citydb.util.schema;
 
+import org.citydb.database.DatabaseConstants;
 import org.citydb.database.adapter.DatabaseAdapter;
 import org.citydb.database.schema.*;
 import org.citydb.model.common.Name;
@@ -22,12 +23,14 @@ public class SchemaDescriber {
     private static final Set<SimpleType> ARRAY_TYPES = EnumSet.of(SimpleType.ARRAY, SimpleType.BOOLEAN_ARRAY,
             SimpleType.INTEGER_ARRAY, SimpleType.DOUBLE_ARRAY, SimpleType.STRING_ARRAY);
 
+    private final DatabaseDescription database;
     private final SchemaMapping schemaMapping;
     private final List<Type<?>> types;
     private final Map<Type<?>, List<String>> subTypes;
     private final boolean hasMultiplicity;
 
-    private SchemaDescriber(SchemaMapping schemaMapping) {
+    private SchemaDescriber(DatabaseDescription database, SchemaMapping schemaMapping) {
+        this.database = database;
         this.schemaMapping = schemaMapping;
         types = getTypes();
         subTypes = getSubTypes();
@@ -37,7 +40,13 @@ public class SchemaDescriber {
     }
 
     public static SchemaDescriber of(DatabaseAdapter adapter) {
-        return new SchemaDescriber(adapter.getSchemaAdapter().getSchemaMapping());
+        return new SchemaDescriber(
+                new DatabaseDescription(DatabaseConstants.CITYDB_NAME, adapter.getDatabaseMetadata().getVersion()),
+                adapter.getSchemaAdapter().getSchemaMapping());
+    }
+
+    public DatabaseDescription getDatabase() {
+        return database;
     }
 
     public List<TypeDescription> describe() {
