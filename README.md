@@ -61,6 +61,7 @@ Commands:
   export   Export data in a supported format.
   delete   Delete features from the database.
   index    Perform index operations.
+  schema   Perform schema operations.
 ```
 
 To get help about a specific command of the citydb-tool, enter the following and replace `COMMAND` with the name of
