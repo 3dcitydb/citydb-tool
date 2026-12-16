@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class SchemaDescriber {
+    private static final String ADE_HOOK_PREFIX = "ADEOf";
     private static final Set<SimpleType> COMPARABLE_TYPES = EnumSet.of(SimpleType.BOOLEAN, SimpleType.INTEGER,
             SimpleType.DOUBLE, SimpleType.STRING, SimpleType.TIMESTAMP);
     private static final Set<SimpleType> ARRAY_TYPES = EnumSet.of(SimpleType.ARRAY, SimpleType.BOOLEAN_ARRAY,
@@ -51,6 +52,7 @@ public class SchemaDescriber {
 
     public List<TypeDescription> describe() {
         return types.stream()
+                .filter(type -> !isADEHook(type))
                 .map(this::describe)
                 .toList();
     }
@@ -197,6 +199,10 @@ public class SchemaDescriber {
         return Optional.of(new Multiplicity(
                 property.getMinOccurs().orElse(0),
                 property.getMaxOccurs().orElse(Multiplicity.UNBOUNDED)));
+    }
+
+    private boolean isADEHook(Type<?> type) {
+        return type instanceof DataType && type.getName().getLocalName().startsWith(ADE_HOOK_PREFIX);
     }
 
     private String getName(SchemaObject object) {

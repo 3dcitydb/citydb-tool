@@ -13,13 +13,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public class SchemaTextBuilder {
     private static final String INDENT = "  ";
     private static final String COLUMN_SEPARATOR = "  ";
-    private static final String ELLIPSIS = "...";
 
-    private int maxLineLength = 120;
     private boolean withDescriptions;
 
     protected SchemaTextBuilder() {
@@ -29,23 +28,15 @@ public class SchemaTextBuilder {
         return new SchemaTextBuilder();
     }
 
-    public SchemaTextBuilder withMaxLineLength(int maxLineLength) {
-        this.maxLineLength = maxLineLength > 0 ? maxLineLength : this.maxLineLength;
-        return this;
-    }
-
     public SchemaTextBuilder withDescriptions(boolean withDescriptions) {
         this.withDescriptions = withDescriptions;
         return this;
     }
 
     public void buildOverview(List<TypeDescription> types, Consumer<String> consumer) {
-        int nameWidth = types.stream()
-                .mapToInt(type -> type.name().length())
-                .max().orElse(0);
-
-        buildOverview("Feature types", TypeDescription.Kind.FEATURE_TYPE, types, nameWidth, consumer);
-        buildOverview("Data types", TypeDescription.Kind.DATA_TYPE, types, nameWidth, consumer);
+        buildOverview("Top-level feature types", TypeDescription::isTopLevel, types, consumer);
+        buildOverview("Feature types", type -> type.kind() == TypeDescription.Kind.FEATURE_TYPE, types, consumer);
+        buildOverview("Data types", type -> type.kind() == TypeDescription.Kind.DATA_TYPE, types, consumer);
     }
 
     public void build(List<TypeDescription> types, Consumer<String> consumer) {
@@ -80,17 +71,14 @@ public class SchemaTextBuilder {
         buildGroup("Related objects", relatedObjects, nameWidth, multiplicityWidth, consumer);
     }
 
-    private void buildOverview(String title, TypeDescription.Kind kind, List<TypeDescription> types, int nameWidth,
+    private void buildOverview(String title, Predicate<TypeDescription> filter, List<TypeDescription> types,
                                Consumer<String> consumer) {
         List<TypeDescription> candidates = types.stream()
-                .filter(type -> type.kind() == kind)
+                .filter(filter)
                 .toList();
         if (!candidates.isEmpty()) {
             consumer.accept(getTitle(title));
-            for (TypeDescription type : candidates) {
-                String line = pad(type.name(), nameWidth) + COLUMN_SEPARATOR + type.description().orElse("");
-                consumer.accept(truncate(line.stripTrailing()));
-            }
+            candidates.forEach(type -> consumer.accept(type.name()));
         }
     }
 
@@ -174,14 +162,5 @@ public class SchemaTextBuilder {
 
     private String pad(String value, int width) {
         return value + " ".repeat(Math.max(0, width - value.length()));
-    }
-
-    private String truncate(String line) {
-        if (line.length() <= maxLineLength) {
-            return line;
-        }
-
-        int end = Math.max(0, maxLineLength - ELLIPSIS.length());
-        return line.substring(0, end).stripTrailing() + ELLIPSIS;
     }
 }
