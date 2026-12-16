@@ -44,24 +44,16 @@ public class SchemaTextBuilder {
                 .mapToInt(type -> type.name().length())
                 .max().orElse(0);
 
-        for (TypeDescription type : types) {
-            String line = pad(type.name(), nameWidth) + COLUMN_SEPARATOR + type.description().orElse("");
-            consumer.accept(truncate(line.stripTrailing()));
-        }
+        buildOverview("Feature types", TypeDescription.Kind.FEATURE_TYPE, types, nameWidth, consumer);
+        buildOverview("Data types", TypeDescription.Kind.DATA_TYPE, types, nameWidth, consumer);
     }
 
     public void build(List<TypeDescription> types, Consumer<String> consumer) {
-        for (int i = 0; i < types.size(); i++) {
-            if (i > 0) {
-                consumer.accept("");
-            }
-
-            build(types.get(i), consumer);
-        }
+        types.forEach(type -> build(type, consumer));
     }
 
     public void build(TypeDescription type, Consumer<String> consumer) {
-        consumer.accept("=== " + type.name() + " (" + getKind(type) + ") ===");
+        consumer.accept(getTitle(type.name() + " (" + getKind(type) + ")"));
         type.description().ifPresent(description -> consumer.accept("Description: " + description));
         consumer.accept("Supertype: " + type.superType().orElse("none"));
         consumer.accept("Subtypes: " + (type.subTypes().isEmpty() ? "none" : String.join(", ", type.subTypes())));
@@ -88,10 +80,23 @@ public class SchemaTextBuilder {
         buildGroup("Related objects", relatedObjects, nameWidth, multiplicityWidth, consumer);
     }
 
+    private void buildOverview(String title, TypeDescription.Kind kind, List<TypeDescription> types, int nameWidth,
+                               Consumer<String> consumer) {
+        List<TypeDescription> candidates = types.stream()
+                .filter(type -> type.kind() == kind)
+                .toList();
+        if (!candidates.isEmpty()) {
+            consumer.accept(getTitle(title));
+            for (TypeDescription type : candidates) {
+                String line = pad(type.name(), nameWidth) + COLUMN_SEPARATOR + type.description().orElse("");
+                consumer.accept(truncate(line.stripTrailing()));
+            }
+        }
+    }
+
     private void buildGroup(String title, List<PropertyDescription> properties, int nameWidth, int multiplicityWidth,
                             Consumer<String> consumer) {
         if (!properties.isEmpty()) {
-            consumer.accept("");
             consumer.accept(title + ":");
             buildProperties(properties, INDENT, nameWidth, multiplicityWidth, consumer);
         }
@@ -126,6 +131,10 @@ public class SchemaTextBuilder {
                 .mapToInt(property -> Math.max(getMultiplicity(property).length(),
                         getMultiplicityWidth(property.properties())))
                 .max().orElse(0);
+    }
+
+    private String getTitle(String title) {
+        return "=== " + title + " ===";
     }
 
     private String getKind(TypeDescription type) {
