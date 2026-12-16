@@ -41,8 +41,14 @@ public class SchemaJsonBuilder {
         type.arrayType().ifPresent(arrayType -> object.put("arrayType", arrayType.getIdentifier()));
         type.valueProperty().ifPresent(valueProperty -> object.put("valueProperty", valueProperty));
         type.superType().ifPresent(superType -> object.put("superType", superType));
-        object.set("subTypes", Json.arrayOf(type.subTypes()));
-        object.set("properties", buildProperties(type.properties()));
+        if (!type.subTypes().isEmpty()) {
+            object.set("subTypes", Json.arrayOf(type.subTypes()));
+        }
+
+        if (!type.properties().isEmpty()) {
+            object.set("properties", buildProperties(type.properties()));
+        }
+
         return object;
     }
 

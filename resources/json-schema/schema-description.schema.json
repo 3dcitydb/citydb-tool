@@ -10,9 +10,7 @@
     "required": [
       "name",
       "kind",
-      "abstract",
-      "subTypes",
-      "properties"
+      "abstract"
     ],
     "properties": {
       "name": {
