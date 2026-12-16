@@ -139,7 +139,7 @@ public class SchemaMapping {
                 superTypes.retainAll(iterator.next().getTypeHierarchy());
             }
 
-            return superTypes.get(0);
+            return !superTypes.isEmpty() ? superTypes.get(0) : FeatureType.UNDEFINED;
         } else {
             return FeatureType.UNDEFINED;
         }
