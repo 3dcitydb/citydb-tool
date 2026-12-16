@@ -132,22 +132,25 @@ public class SqlContextBuilder {
     private Table build(GenericAttribute attribute, Select select, Table table, String joinType, boolean useLateral) throws QueryBuildException {
         String fromColumn = "id";
         Table toTable = helper.getTable(org.citydb.database.schema.Table.PROPERTY);
-        String toColumn = helper.matches(org.citydb.database.schema.Table.PROPERTY, table)
-                ? "parent_id"
-                : "feature_id";
+        boolean isNested = helper.matches(org.citydb.database.schema.Table.PROPERTY, table);
+        String toColumn = isNested ? "parent_id" : "feature_id";
 
         Table joinTable = useLateral
                 ? buildLateralQuery(table, fromColumn, toTable, toColumn)
                 : toTable;
 
         Join join = Join.of(joinType, joinTable, toColumn, Operators.EQUAL_TO, table.column(fromColumn));
-        List<BooleanExpression> conditions = List.of(
-                Operators.eq(
-                        toTable.column("name"),
-                        StringLiteral.of(attribute.getName().getLocalName())),
-                Operators.eq(
-                        toTable.column("namespace_id"),
-                        IntegerLiteral.of(helper.getNamespaceId(attribute.getName().getNamespace()))));
+        List<BooleanExpression> conditions = new ArrayList<>();
+        conditions.add(Operators.eq(
+                toTable.column("name"),
+                StringLiteral.of(attribute.getName().getLocalName())));
+        conditions.add(Operators.eq(
+                toTable.column("namespace_id"),
+                IntegerLiteral.of(helper.getNamespaceId(attribute.getName().getNamespace()))));
+
+        if (!isNested) {
+            conditions.add(Operators.isNull(toTable.column("parent_id")));
+        }
 
         conditions.forEach(condition -> {
             if (useLateral) {
