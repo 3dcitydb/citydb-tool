@@ -18,15 +18,15 @@ public class IdListOptions implements Option {
     protected String[] ids;
 
     @CommandLine.Option(names = "--id-file", paramLabel = "<file>",
-            description = "CSV or text file with the IDs of the features to process.")
+            description = "CSV or text file with the IDs to process.")
     protected Path file;
 
-    @CommandLine.Option(names = "--id-column", paramLabel = "<name|number>",
-            description = "Column of the ID file, by name or number (default: 1).")
+    @CommandLine.Option(names = "--id-column", paramLabel = "<column>",
+            description = "Name or number of the ID column (default: 1).")
     private String column;
 
     @CommandLine.Option(names = "--id-delimiter", paramLabel = "<string>",
-            description = "Delimiter of the ID file, \\t for tab (default: ,).")
+            description = "ID file delimiter, '\\t' for tab (default: ,).")
     private String delimiter;
 
     private Integer columnNumber;

@@ -11,7 +11,7 @@ public class DatabaseIdListOptions extends IdListOptions {
     enum Type {objectId, database}
 
     @CommandLine.Option(names = "--id-type", paramLabel = "<type>",
-            description = "Type of the IDs: ${COMPLETION-CANDIDATES} (default: objectId).")
+            description = "ID type: ${COMPLETION-CANDIDATES} (default: objectId).")
     private Type type;
 
     @Override
