@@ -32,7 +32,8 @@ import java.util.Map;
 
 @CommandLine.Command(
         name = "describe",
-        description = "Describe the feature types and data types of the database schema.")
+        customSynopsis = "${COMMAND-FULL-NAME} [OPTIONS] (<type>... | --all)",
+        description = "Describe feature types and data types with their properties.")
 public class DescribeSchemaCommand implements Command {
     enum Scope {all, active}
 

@@ -26,7 +26,7 @@ import java.util.Set;
 
 @CommandLine.Command(
         name = "list",
-        description = "List the feature types and data types of the database schema.")
+        description = "List feature types and data types of the database schema.")
 public class ListSchemaCommand implements Command {
     @CommandLine.Parameters(paramLabel = "<type>", arity = "0..*",
             description = "Types whose subtypes are listed, given as [prefix:]name. Without types, all types are " +
