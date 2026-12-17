@@ -16,7 +16,6 @@ import java.util.function.Consumer;
 public class IdListOptions {
     public static final String DEFAULT_DELIMITER = ",";
     public static final String DEFAULT_QUOTE_CHARACTER = "\"";
-    public static final String DEFAULT_ESCAPE_CHARACTER = "\\";
     public static final String DEFAULT_COMMENT_MARKER = "#";
     public static final String DEFAULT_ENCODING = StandardCharsets.UTF_8.name();
 
@@ -71,8 +70,8 @@ public class IdListOptions {
         return this;
     }
 
-    public String getEscape() {
-        return escape != null && !escape.isEmpty() ? escape : DEFAULT_ESCAPE_CHARACTER;
+    public Optional<String> getEscape() {
+        return Optional.ofNullable(escape != null && !escape.isEmpty() ? escape : null);
     }
 
     public IdListOptions setEscape(String escape) {
@@ -111,8 +110,8 @@ public class IdListOptions {
         return this;
     }
 
-    public IdList parse(Path file) throws IdListException, IOException {
-        return IdList.of(file, this);
+    public IdListReader parse(Path file) throws IdListException, IOException {
+        return IdListReader.of(file, this);
     }
 
     public int preview(Path file, Consumer<String> consumer) throws IdListException, IOException {
@@ -127,11 +126,13 @@ public class IdListOptions {
         CSVFormat.Builder builder = CSVFormat.DEFAULT.builder()
                 .setDelimiter(getDelimiter())
                 .setQuote(getQuote().charAt(0))
-                .setEscape(getEscape().charAt(0))
+                .setEscape(getEscape().map(escape -> escape.charAt(0)).orElse(null))
                 .setCommentMarker(getCommentMarker().charAt(0))
-                .setIgnoreEmptyLines(true);
+                .setIgnoreEmptyLines(true)
+                .setIgnoreSurroundingSpaces(true)
+                .setAllowMissingColumnNames(true);
 
-        if (hasHeader() || columnName != null) {
+        if (requiresHeader()) {
             builder.setHeader()
                     .setSkipHeaderRecord(true);
         }

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+- Added the `--id`, `--id-file`, `--id-column`, `--id-delimiter` and `--id-type` options to the `export` and `delete`
+  commands for processing only the features given by a list of IDs or by a CSV or text file.
+- Added the `--id-file`, `--id-column` and `--id-delimiter` options to the `import` commands for importing only the
+  features listed in a CSV or text file.
+- Added API support for restricting database queries to a list of feature IDs with the new `FeatureIdTable`.
+
+### Changed
+- The `--id` option of the `import` commands no longer discards the other filter options of a configuration file but is
+  combined with them.
+
 ### Fixed
 - Fixed an issue where surface data was lost during import when it was referenced via XLink but defined in an
   appearance excluded by the theme filter.

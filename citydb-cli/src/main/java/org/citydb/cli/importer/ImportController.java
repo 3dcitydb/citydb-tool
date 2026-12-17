@@ -16,6 +16,7 @@ import org.citydb.cli.importer.options.ImportMode;
 import org.citydb.cli.importer.options.MetadataOptions;
 import org.citydb.cli.importer.util.ImportOptionsHelper;
 import org.citydb.cli.util.FeatureStatistics;
+import org.citydb.cli.util.IdListHelper;
 import org.citydb.config.ConfigException;
 import org.citydb.config.common.ConfigObject;
 import org.citydb.core.file.InputFile;
@@ -80,6 +81,10 @@ public abstract class ImportController implements Command {
     @CommandLine.ArgGroup(exclusive = false, order = Integer.MAX_VALUE,
             heading = "Filter options:%n")
     private FilterOptions filterOptions;
+
+    @CommandLine.ArgGroup(exclusive = false, order = Integer.MAX_VALUE,
+            heading = "ID list options:%n")
+    protected IdListOptions idListOptions;
 
     @CommandLine.ArgGroup(exclusive = false, order = Integer.MAX_VALUE,
             heading = "Database connection options:%n")
@@ -246,10 +251,22 @@ public abstract class ImportController implements Command {
 
     protected Filter getFilter(ImportOptions importOptions, DatabaseAdapter adapter) throws ExecutionException {
         try {
-            org.citydb.io.reader.options.FilterOptions filterOptions = importOptions.getFilterOptions().orElse(null);
-            return filterOptions != null && !filterOptions.isEmpty()
-                    ? Filter.of(filterOptions, adapter)
-                    : Filter.ACCEPT_ALL;
+            org.citydb.io.reader.options.FilterOptions filterOptions = importOptions.getFilterOptions()
+                    .orElseGet(org.citydb.io.reader.options.FilterOptions::new);
+
+            IdList idList = importOptions.getIdList().orElse(null);
+            if (idList != null) {
+                if (filterOptions.hasIds()) {
+                    idList.getIds().addAll(filterOptions.getIds());
+                }
+
+                filterOptions.setIds(IdListHelper.of(idList).readObjectIds());
+                if (!filterOptions.hasIds()) {
+                    return Filter.REJECT_ALL;
+                }
+            }
+
+            return Filter.of(filterOptions, adapter);
         } catch (FilterException e) {
             throw new ExecutionException("Failed to build import filter.", e);
         }
@@ -346,6 +363,11 @@ public abstract class ImportController implements Command {
 
         if (filterOptions != null) {
             importOptions.setFilterOptions(filterOptions.getImportFilterOptions());
+        }
+
+        if (idListOptions != null) {
+            importOptions.setIdList(idListOptions.getIdList());
+            importOptions.getFilterOptions().ifPresent(options -> options.setIds(null));
         }
 
         return importOptions;

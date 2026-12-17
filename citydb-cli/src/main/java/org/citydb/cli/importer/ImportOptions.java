@@ -5,6 +5,7 @@
 
 package org.citydb.cli.importer;
 
+import org.citydb.cli.common.IdList;
 import org.citydb.cli.common.IndexMode;
 import org.citydb.cli.importer.options.ImportMode;
 import org.citydb.config.SerializableConfig;
@@ -17,6 +18,7 @@ public class ImportOptions extends org.citydb.operation.importer.ImportOptions {
     private ImportMode mode = ImportMode.IMPORT_ALL;
     private IndexMode indexMode = IndexMode.KEEP;
     private FilterOptions filterOptions;
+    private IdList idList;
 
     public ImportMode getMode() {
         return mode != null ? mode : ImportMode.IMPORT_ALL;
@@ -42,6 +44,15 @@ public class ImportOptions extends org.citydb.operation.importer.ImportOptions {
 
     public ImportOptions setFilterOptions(FilterOptions filterOptions) {
         this.filterOptions = filterOptions;
+        return this;
+    }
+
+    public Optional<IdList> getIdList() {
+        return Optional.ofNullable(idList);
+    }
+
+    public ImportOptions setIdList(IdList idList) {
+        this.idList = idList;
         return this;
     }
 }

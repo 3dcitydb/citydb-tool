@@ -9,8 +9,6 @@ import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 
 import java.io.IOException;
-import java.nio.charset.Charset;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -45,8 +43,7 @@ public class IdListPreviewer {
         List<Long> lineNumbers = new ArrayList<>();
         int header = 0;
 
-        try (CSVParser parser = options.toCSVFormat()
-                .parse(Files.newBufferedReader(file, Charset.forName(options.getEncoding())))) {
+        try (CSVParser parser = IdListReader.createParser(file, options)) {
             if (options.requiresHeader()) {
                 List<String> headerNames = parser.getHeaderNames();
                 if (!headerNames.isEmpty()) {

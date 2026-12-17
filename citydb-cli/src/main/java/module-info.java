@@ -42,7 +42,7 @@ module org.citydb.cli {
     exports org.citydb.cli.util;
 
     opens org.citydb.cli to info.picocli;
-    opens org.citydb.cli.common to info.picocli;
+    opens org.citydb.cli.common to info.picocli, tools.jackson.databind;
     opens org.citydb.cli.connect to info.picocli;
     opens org.citydb.cli.deleter to info.picocli, tools.jackson.databind;
     opens org.citydb.cli.deleter.options to info.picocli;

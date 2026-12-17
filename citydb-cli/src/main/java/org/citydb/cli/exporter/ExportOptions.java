@@ -5,6 +5,7 @@
 
 package org.citydb.cli.exporter;
 
+import org.citydb.cli.common.IdList;
 import org.citydb.config.SerializableConfig;
 import org.citydb.query.Query;
 import org.citydb.util.tiling.Tiling;
@@ -14,6 +15,7 @@ import java.util.Optional;
 @SerializableConfig(name = "exportOptions")
 public class ExportOptions extends org.citydb.operation.exporter.ExportOptions {
     private Query query;
+    private IdList idList;
     private Tiling tiling;
 
     public Optional<Query> getQuery() {
@@ -22,6 +24,15 @@ public class ExportOptions extends org.citydb.operation.exporter.ExportOptions {
 
     public ExportOptions setQuery(Query query) {
         this.query = query;
+        return this;
+    }
+
+    public Optional<IdList> getIdList() {
+        return Optional.ofNullable(idList);
+    }
+
+    public ExportOptions setIdList(IdList idList) {
+        this.idList = idList;
         return this;
     }
 

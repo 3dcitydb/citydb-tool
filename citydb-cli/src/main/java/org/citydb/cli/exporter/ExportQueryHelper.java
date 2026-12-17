@@ -6,6 +6,8 @@
 package org.citydb.cli.exporter;
 
 import org.citydb.cli.ExecutionException;
+import org.citydb.cli.common.IdList;
+import org.citydb.cli.util.IdListHelper;
 import org.citydb.database.adapter.DatabaseAdapter;
 import org.citydb.database.util.TempTable;
 import org.citydb.model.common.Namespaces;
@@ -23,6 +25,7 @@ import org.citydb.query.filter.literal.PropertyRef;
 import org.citydb.query.filter.operation.Operators;
 import org.citydb.query.lod.LodFilter;
 import org.citydb.query.lod.LodPlan;
+import org.citydb.query.temptable.FeatureIdTable;
 import org.citydb.query.temptable.TempTableFilter;
 import org.citydb.util.tiling.Tile;
 import org.citydb.util.tiling.TileMatrix;
@@ -41,26 +44,30 @@ public class ExportQueryHelper implements AutoCloseable {
     private final Logger logger = LoggerFactory.getLogger(ExportQueryHelper.class);
     private final Tiling tiling;
     private final Query query;
+    private final IdList idList;
     private final DatabaseAdapter adapter;
     private final boolean useTiling;
     private Connection connection;
+    private FeatureIdTable idTable;
     private LodPlan lodPlan;
     private TileMatrix tileMatrix;
     private Envelope queryExtent;
     private TempTable pageTable;
     private boolean closed;
 
-    private ExportQueryHelper(Tiling tiling, Query query, DatabaseAdapter adapter) {
+    private ExportQueryHelper(Tiling tiling, Query query, IdList idList, DatabaseAdapter adapter) {
         this.tiling = tiling != null ? tiling : noTiling();
-        this.query = query;
+        this.query = Query.of(query);
+        this.idList = idList;
         this.adapter = adapter;
         useTiling = tiling != null;
     }
 
-    static ExportQueryHelper of(Tiling tiling, Query query, DatabaseAdapter adapter) throws ExecutionException {
-        ExportQueryHelper queryHelper = new ExportQueryHelper(tiling, query, adapter);
+    static ExportQueryHelper of(Tiling tiling, Query query, IdList idList, DatabaseAdapter adapter) throws ExecutionException {
+        ExportQueryHelper queryHelper = new ExportQueryHelper(tiling, query, idList, adapter);
         try {
             return queryHelper.createConnection()
+                    .createIdTable()
                     .planLodFilter()
                     .createPageTable()
                     .buildTileMatrix();
@@ -109,6 +116,19 @@ public class ExportQueryHelper implements AutoCloseable {
         } catch (SQLException e) {
             throw new ExecutionException("Failed to get a database connection.", e);
         }
+    }
+
+    private ExportQueryHelper createIdTable() throws ExecutionException {
+        if (idList != null) {
+            idTable = IdListHelper.of(idList).createIdTable(connection, adapter);
+            try {
+                query.addTempTableFilter(idTable.createFilter());
+            } catch (SQLException e) {
+                throw new ExecutionException("Failed to create the ID list filter.", e);
+            }
+        }
+
+        return this;
     }
 
     private ExportQueryHelper planLodFilter() throws ExecutionException {
@@ -225,6 +245,14 @@ public class ExportQueryHelper implements AutoCloseable {
                     pageTable.close();
                 } catch (SQLException e) {
                     logger.warn("Failed to drop the temporary table {}.", pageTable.getQualifiedName(), e);
+                }
+            }
+
+            if (idTable != null) {
+                try {
+                    idTable.close();
+                } catch (SQLException e) {
+                    logger.warn("Failed to drop the temporary table of the ID list.", e);
                 }
             }
 
