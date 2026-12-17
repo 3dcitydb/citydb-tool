@@ -61,6 +61,7 @@ public class SchemaDescriber {
         return new TypeDescription(
                 getName(type),
                 type instanceof FeatureType ? TypeDescription.Kind.FEATURE_TYPE : TypeDescription.Kind.DATA_TYPE,
+                type instanceof FeatureType featureType ? Optional.of(featureType.getId()) : Optional.empty(),
                 type.getDescription(),
                 type.isAbstract(),
                 type instanceof FeatureType featureType && featureType.isTopLevel(),
@@ -69,9 +70,21 @@ public class SchemaDescriber {
                 type instanceof DataType dataType ? getValueProperty(dataType) : Optional.empty(),
                 type.getSuperType().map(this::getName),
                 subTypes.getOrDefault(type, List.of()),
-                getProperties(type).stream()
-                        .map(this::describe)
-                        .toList());
+                describeProperties(type));
+    }
+
+    public List<TypeDescription> describeWithSuperTypes(Collection<Type<?>> types) {
+        Set<Type<?>> requested = new LinkedHashSet<>(types);
+        Set<Type<?>> superTypes = new TreeSet<>(Comparator.comparing(this::getName));
+        for (Type<?> type : requested) {
+            type.getSuperType().ifPresent(superType -> superType.getTypeHierarchy().stream()
+                    .filter(candidate -> !requested.contains(candidate))
+                    .forEach(superTypes::add));
+        }
+
+        return Stream.concat(requested.stream(), superTypes.stream())
+                .map(this::describe)
+                .toList();
     }
 
     public Type<?> resolve(PrefixedName name) throws SchemaException {
@@ -101,9 +114,22 @@ public class SchemaDescriber {
         return candidates.get(0);
     }
 
-    private PropertyDescription describe(Property property) {
+    private List<PropertyDescription> describeProperties(Type<?> type) {
+        Map<Name, String> declaringTypes = new HashMap<>();
+        for (Type<?> candidate : type.getTypeHierarchy()) {
+            String name = getName(candidate);
+            candidate.getDeclaredProperties().keySet().forEach(property -> declaringTypes.putIfAbsent(property, name));
+        }
+
+        return getProperties(type).stream()
+                .map(property -> describe(property, declaringTypes.get(property.getName())))
+                .toList();
+    }
+
+    private PropertyDescription describe(Property property, String declaredIn) {
         return new PropertyDescription(
                 getName(property),
+                declaredIn,
                 property.getDescription(),
                 property.getType().map(this::getName),
                 getTarget(property),
@@ -112,7 +138,7 @@ public class SchemaDescriber {
                 getValueType(property, ARRAY_TYPES),
                 getMultiplicity(property),
                 property.getProperties().values().stream()
-                        .map(this::describe)
+                        .map(child -> describe(child, declaredIn))
                         .toList());
     }
 

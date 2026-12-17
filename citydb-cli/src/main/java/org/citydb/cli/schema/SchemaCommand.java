@@ -7,6 +7,7 @@ package org.citydb.cli.schema;
 
 import org.citydb.cli.common.Command;
 import org.citydb.cli.schema.describe.DescribeSchemaCommand;
+import org.citydb.cli.schema.list.ListSchemaCommand;
 import picocli.CommandLine;
 
 @CommandLine.Command(
@@ -15,6 +16,7 @@ import picocli.CommandLine;
         description = "Perform schema operations.",
         subcommands = {
                 CommandLine.HelpCommand.class,
+                ListSchemaCommand.class,
                 DescribeSchemaCommand.class
         })
 public class SchemaCommand implements Command {

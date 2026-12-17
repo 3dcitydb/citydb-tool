@@ -13,6 +13,7 @@ import java.util.Optional;
 
 public record PropertyDescription(
         String name,
+        String declaredIn,
         Optional<String> description,
         Optional<String> type,
         Optional<String> target,

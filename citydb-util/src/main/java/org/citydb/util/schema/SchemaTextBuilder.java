@@ -9,11 +9,8 @@ import org.citydb.database.schema.GeometryType;
 import org.citydb.database.schema.SimpleType;
 import org.citydb.util.schema.PropertyDescription.Multiplicity;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 
 public class SchemaTextBuilder {
     private static final String INDENT = "  ";
@@ -33,10 +30,44 @@ public class SchemaTextBuilder {
         return this;
     }
 
-    public void buildOverview(List<TypeDescription> types, Consumer<String> consumer) {
-        buildOverview("Top-level feature types", TypeDescription::isTopLevel, types, consumer);
-        buildOverview("Feature types", type -> type.kind() == TypeDescription.Kind.FEATURE_TYPE, types, consumer);
-        buildOverview("Data types", type -> type.kind() == TypeDescription.Kind.DATA_TYPE, types, consumer);
+    public void buildList(List<TypeDescription> types, Consumer<String> consumer) {
+        buildList("Feature types", TypeDescription.Kind.FEATURE_TYPE, types, consumer);
+        buildList("Data types", TypeDescription.Kind.DATA_TYPE, types, consumer);
+    }
+
+    public void buildList(TypeDescription type, List<TypeDescription> types, Consumer<String> consumer) {
+        Hierarchy hierarchy = new Hierarchy(type, types);
+        List<TypeDescription> subTypes = new ArrayList<>();
+        hierarchy.collect(type, subTypes);
+        subTypes.sort(Comparator.comparing(TypeDescription::name));
+
+        consumer.accept(getTitle(type.name() + " and its subtypes"));
+        subTypes.forEach(subType -> consumer.accept(getLabel(subType)));
+    }
+
+    public void buildTree(List<TypeDescription> types, Consumer<String> consumer) {
+        buildTree("Feature type hierarchy", TypeDescription.Kind.FEATURE_TYPE, types, consumer);
+        buildTree("Data type hierarchy", TypeDescription.Kind.DATA_TYPE, types, consumer);
+    }
+
+    public void buildTree(TypeDescription type, List<TypeDescription> types, Consumer<String> consumer) {
+        Hierarchy hierarchy = new Hierarchy(type, types);
+        List<TypeDescription> chain = hierarchy.getChain(type);
+
+        consumer.accept(getTitle("Hierarchy of " + type.name()));
+        String prefix = "";
+        for (int i = 0; i < chain.size(); i++) {
+            TypeDescription current = chain.get(i);
+            String marker = current.name().equals(type.name()) ? "* " : "";
+            consumer.accept(i == 0
+                    ? marker + getLabel(current)
+                    : prefix + "`-- " + marker + getLabel(current));
+            if (i > 0) {
+                prefix += "    ";
+            }
+        }
+
+        buildTree(type, prefix, hierarchy, consumer);
     }
 
     public void build(List<TypeDescription> types, Consumer<String> consumer) {
@@ -71,15 +102,44 @@ public class SchemaTextBuilder {
         buildGroup("Related objects", relatedObjects, nameWidth, multiplicityWidth, consumer);
     }
 
-    private void buildOverview(String title, Predicate<TypeDescription> filter, List<TypeDescription> types,
-                               Consumer<String> consumer) {
+    private void buildList(String title, TypeDescription.Kind kind, List<TypeDescription> types,
+                           Consumer<String> consumer) {
         List<TypeDescription> candidates = types.stream()
-                .filter(filter)
+                .filter(type -> type.kind() == kind)
+                .sorted(Comparator.comparing(TypeDescription::name))
                 .toList();
         if (!candidates.isEmpty()) {
             consumer.accept(getTitle(title));
-            candidates.forEach(type -> consumer.accept(type.name()));
+            candidates.forEach(type -> consumer.accept(getLabel(type)));
         }
+    }
+
+    private void buildTree(String title, TypeDescription.Kind kind, List<TypeDescription> types,
+                           Consumer<String> consumer) {
+        List<TypeDescription> candidates = types.stream()
+                .filter(type -> type.kind() == kind)
+                .toList();
+        if (!candidates.isEmpty()) {
+            Hierarchy hierarchy = new Hierarchy(null, candidates);
+            consumer.accept(getTitle(title));
+            for (TypeDescription root : hierarchy.getRoots()) {
+                consumer.accept(getLabel(root));
+                buildTree(root, "", hierarchy, consumer);
+            }
+        }
+    }
+
+    private void buildTree(TypeDescription type, String prefix, Hierarchy hierarchy, Consumer<String> consumer) {
+        List<TypeDescription> children = hierarchy.getChildren(type);
+        for (int i = 0; i < children.size(); i++) {
+            boolean isLast = i == children.size() - 1;
+            consumer.accept(prefix + (isLast ? "`-- " : "|-- ") + getLabel(children.get(i)));
+            buildTree(children.get(i), prefix + (isLast ? "    " : "|   "), hierarchy, consumer);
+        }
+    }
+
+    private String getLabel(TypeDescription type) {
+        return type.isTopLevel() ? type.name() + " (top-level)" : type.name();
     }
 
     private void buildGroup(String title, List<PropertyDescription> properties, int nameWidth, int multiplicityWidth,
@@ -127,7 +187,8 @@ public class SchemaTextBuilder {
 
     private String getKind(TypeDescription type) {
         String kind = type.kind() == TypeDescription.Kind.FEATURE_TYPE ? "feature type" : "data type";
-        return (type.isAbstract() ? "abstract " : "") + (type.isTopLevel() ? "top-level " : "") + kind;
+        return (type.isAbstract() ? "abstract " : "") + (type.isTopLevel() ? "top-level " : "") + kind +
+                type.objectClassId().map(objectClassId -> ", object class " + objectClassId).orElse("");
     }
 
     private String getMultiplicity(PropertyDescription property) {
@@ -162,5 +223,55 @@ public class SchemaTextBuilder {
 
     private String pad(String value, int width) {
         return value + " ".repeat(Math.max(0, width - value.length()));
+    }
+
+    private static class Hierarchy {
+        private final Map<String, TypeDescription> types = new HashMap<>();
+        private final Map<String, List<TypeDescription>> children = new HashMap<>();
+        private final List<TypeDescription> roots = new ArrayList<>();
+
+        Hierarchy(TypeDescription type, List<TypeDescription> types) {
+            types.forEach(candidate -> this.types.put(candidate.name(), candidate));
+            if (type != null) {
+                this.types.putIfAbsent(type.name(), type);
+            }
+
+            for (TypeDescription candidate : this.types.values()) {
+                if (candidate.superType().filter(this.types::containsKey).isPresent()) {
+                    children.computeIfAbsent(candidate.superType().get(), k -> new ArrayList<>()).add(candidate);
+                } else {
+                    roots.add(candidate);
+                }
+            }
+
+            Comparator<TypeDescription> comparator = Comparator.comparing(TypeDescription::name);
+            children.values().forEach(list -> list.sort(comparator));
+            roots.sort(comparator);
+        }
+
+        List<TypeDescription> getRoots() {
+            return roots;
+        }
+
+        List<TypeDescription> getChildren(TypeDescription type) {
+            return children.getOrDefault(type.name(), List.of());
+        }
+
+        List<TypeDescription> getChain(TypeDescription type) {
+            LinkedList<TypeDescription> chain = new LinkedList<>();
+            Set<String> visited = new HashSet<>();
+            TypeDescription current = types.get(type.name());
+            while (current != null && visited.add(current.name())) {
+                chain.addFirst(current);
+                current = current.superType().map(types::get).orElse(null);
+            }
+
+            return chain;
+        }
+
+        void collect(TypeDescription type, List<TypeDescription> result) {
+            result.add(type);
+            getChildren(type).forEach(child -> collect(child, result));
+        }
     }
 }

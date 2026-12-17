@@ -41,6 +41,7 @@ module org.citydb.cli {
     exports org.citydb.cli.info;
     exports org.citydb.cli.schema;
     exports org.citydb.cli.schema.describe;
+    exports org.citydb.cli.schema.list;
     exports org.citydb.cli.util;
 
     opens org.citydb.cli to info.picocli;
@@ -64,4 +65,5 @@ module org.citydb.cli {
     opens org.citydb.cli.info to info.picocli;
     opens org.citydb.cli.schema to info.picocli;
     opens org.citydb.cli.schema.describe to info.picocli;
+    opens org.citydb.cli.schema.list to info.picocli;
 }

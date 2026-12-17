@@ -13,6 +13,7 @@ import java.util.Optional;
 public record TypeDescription(
         String name,
         Kind kind,
+        Optional<Integer> objectClassId,
         Optional<String> description,
         boolean isAbstract,
         boolean isTopLevel,

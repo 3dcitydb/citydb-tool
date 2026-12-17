@@ -35,6 +35,7 @@ public class SchemaJsonBuilder {
         ObjectNode object = Json.objectNode()
                 .put("name", type.name())
                 .put("kind", type.kind() == TypeDescription.Kind.FEATURE_TYPE ? "featureType" : "dataType");
+        type.objectClassId().ifPresent(objectClassId -> object.put("objectClassId", objectClassId));
         type.description().ifPresent(description -> object.put("description", description));
         object.put("abstract", type.isAbstract());
         if (type.kind() == TypeDescription.Kind.FEATURE_TYPE) {
@@ -49,8 +50,11 @@ public class SchemaJsonBuilder {
             object.set("subTypes", Json.arrayOf(type.subTypes()));
         }
 
-        if (!type.properties().isEmpty()) {
-            object.set("properties", buildProperties(type.properties()));
+        List<PropertyDescription> properties = type.properties().stream()
+                .filter(property -> property.declaredIn().equals(type.name()))
+                .toList();
+        if (!properties.isEmpty()) {
+            object.set("properties", buildProperties(properties));
         }
 
         return object;

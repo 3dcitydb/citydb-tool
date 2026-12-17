@@ -53,6 +53,9 @@
             "dataType"
           ]
         },
+        "objectClassId": {
+          "type": "integer"
+        },
         "description": {
           "type": "string"
         },
