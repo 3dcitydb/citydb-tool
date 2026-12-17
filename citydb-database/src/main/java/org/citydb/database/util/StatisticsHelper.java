@@ -434,7 +434,8 @@ public abstract class StatisticsHelper {
                 .select(property.columns("name", "datatype_id"))
                 .from(property)
                 .where(property.column("namespace_id")
-                        .eq(schemaMapping.getNamespaceByURI(Namespaces.GENERICS).getId()));
+                                .eq(schemaMapping.getNamespaceByURI(Namespaces.GENERICS).getId()),
+                        property.column("parent_id").isNull());
 
         Map<FeatureType, Map<String, Set<DataType>>> genericAttributes = new IdentityHashMap<>();
         try (PreparedStatement stmt = adapter.getSchemaAdapter().getSqlHelper().prepareStatement(select, connection,
