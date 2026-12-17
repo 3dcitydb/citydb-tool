@@ -29,7 +29,7 @@ public class SchemaJsonBuilder {
 
     public ObjectNode build(DatabaseDescription database, List<TypeDescription> types) {
         ObjectNode object = Json.objectNode();
-        object.set("database", buildDatabase(database));
+        object.putObject("metadata").set("database", buildDatabase(database));
         object.set("types", buildTypes(types));
         return object;
     }
@@ -37,10 +37,10 @@ public class SchemaJsonBuilder {
     public ObjectNode build(DatabaseDescription database, List<TypeDescription> types, DatabaseAdapter adapter,
                             FeatureScope scope) {
         ObjectNode object = Json.objectNode();
-        object.set("database", buildDatabase(database)
+        ObjectNode metadata = object.putObject("metadata");
+        metadata.set("database", buildDatabase(database)
                 .set("connection", ReportJsonBuilder.newInstance().buildDatabaseConnection(adapter)));
-        object.putObject("metadata")
-                .put("generatedAt", OffsetDateTime.now(ZoneOffset.UTC).withNano(0)
+        metadata.put("generatedAt", OffsetDateTime.now(ZoneOffset.UTC).withNano(0)
                         .format(TimeHelper.DATE_TIME_FORMATTER))
                 .put("featureScope", scope.toValue());
         object.set("types", buildTypes(types));
