@@ -147,6 +147,11 @@ public abstract class ExportController implements Command {
 
         try (ExportQueryHelper queryHelper = ExportQueryHelper.of(tiling, query, databaseAdapter)) {
             if (queryHelper.isUseTiling()) {
+                if (!queryHelper.hasTiles()) {
+                    logger.info("No matching features found for tiling.");
+                    return shouldRun;
+                }
+
                 logger.info("Processing {} tile(s) based on provided tiling scheme.",
                         queryHelper.getTileMatrix().size());
             }

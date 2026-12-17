@@ -5,12 +5,10 @@
 
 package org.citydb.util.tiling;
 
-import org.citydb.core.concurrent.LazyInitializer;
 import org.citydb.database.adapter.DatabaseAdapter;
 import org.citydb.model.geometry.Coordinate;
 import org.citydb.model.geometry.Envelope;
 import org.citydb.util.tiling.options.TileMatrixOrigin;
-import org.geotools.referencing.CRS;
 
 public class TileMatrix {
     private final Envelope extent;
@@ -21,8 +19,8 @@ public class TileMatrix {
     private final double tileHeight;
     private final double[] columnOffsets;
     private final double[] rowOffsets;
-    private final LazyInitializer<Boolean> swapAxes;
     private TileMatrixOrigin tileMatrixOrigin = TileMatrixOrigin.TOP_LEFT;
+    private boolean includeOuterEdges;
 
     TileMatrix(Coordinate lowerCorner, Coordinate upperCorner, int columns, int rows, double tileWidth,
                double tileHeight, DatabaseAdapter adapter) {
@@ -36,9 +34,6 @@ public class TileMatrix {
         rowOffsets = computeOffsets(rows, tileHeight);
         extent = Envelope.of(lowerCorner, upperCorner)
                 .setSRID(adapter.getDatabaseMetadata().getSpatialReference().getSRID());
-        swapAxes = LazyInitializer.of(() -> adapter.getDatabaseMetadata().getSpatialReference().getDefinition()
-                .map(crs -> CRS.AxisOrder.NORTH_EAST.equals(CRS.getAxisOrder(crs)))
-                .orElse(false));
     }
 
     public Envelope getExtent() {
@@ -77,6 +72,15 @@ public class TileMatrix {
         return this;
     }
 
+    public boolean isIncludeOuterEdges() {
+        return includeOuterEdges;
+    }
+
+    public TileMatrix setIncludeOuterEdges(boolean includeOuterEdges) {
+        this.includeOuterEdges = includeOuterEdges;
+        return this;
+    }
+
     public TileIterator getTileIterator() {
         return new TileIterator(this, getOrigin());
     }
@@ -94,18 +98,10 @@ public class TileMatrix {
             throw new IndexOutOfBoundsException("Tile index (" + column + "," + row + ") is out of bounds.");
         }
 
-        double minX, minY, maxX, maxY;
-        if (swapAxes.get()) {
-            minX = extent.getUpperCorner().getY();
-            minY = extent.getUpperCorner().getX();
-            maxX = extent.getLowerCorner().getY();
-            maxY = extent.getLowerCorner().getX();
-        } else {
-            minX = extent.getLowerCorner().getX();
-            minY = extent.getLowerCorner().getY();
-            maxX = extent.getUpperCorner().getX();
-            maxY = extent.getUpperCorner().getY();
-        }
+        double minX = extent.getLowerCorner().getX();
+        double minY = extent.getLowerCorner().getY();
+        double maxX = extent.getUpperCorner().getX();
+        double maxY = extent.getUpperCorner().getY();
 
         int rowIndex = origin == TileMatrixOrigin.BOTTOM_LEFT ? rows - row - 1 : row;
         Coordinate lowerCorner = Coordinate.of(
@@ -117,7 +113,10 @@ public class TileMatrix {
 
         return new Tile(Envelope.of(lowerCorner, upperCorner)
                 .setSRID(adapter.getDatabaseMetadata().getSpatialReference().getSRID()),
-                column, row, adapter);
+                column, row,
+                includeOuterEdges && column == 0,
+                includeOuterEdges && rowIndex == rows - 1,
+                adapter);
     }
 
     private double[] computeOffsets(int size, double offset) {

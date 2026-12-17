@@ -11,6 +11,11 @@
   are nested in another generic attribute, such as a generic attribute set.
 - Fixed an issue where the `info` command listed attributes nested in a generic attribute set as generic attributes
   of the feature type.
+- Fixed an issue where features centered on the left or bottom edge of an auto-computed tiling extent were missing from
+  tiled exports.
+- Fixed an issue where exports with `--tile-dimension` failed if the auto-computed tiling extent has no width or height.
+- Fixed an issue where tiled exports without a tiling extent failed if no features match the query.
+- Fixed an issue where tiled exports were empty for coordinate reference systems with north as the first axis.
 
 ## [2.0.0] - 2026-12-09
 
