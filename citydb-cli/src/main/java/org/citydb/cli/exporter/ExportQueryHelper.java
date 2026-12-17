@@ -74,6 +74,10 @@ public class ExportQueryHelper implements AutoCloseable {
         return useTiling;
     }
 
+    public boolean hasTiles() {
+        return tileMatrix != null;
+    }
+
     public TileMatrix getTileMatrix() {
         return tileMatrix;
     }
@@ -162,10 +166,16 @@ public class ExportQueryHelper implements AutoCloseable {
             } catch (Exception e) {
                 throw new ExecutionException("Failed to compute the tiling extent.", e);
             }
+
+            if (queryExtent == null) {
+                return this;
+            }
         }
 
         try {
-            tileMatrix = tiling.buildTileMatrix(adapter);
+            // a computed extent has no neighboring tiles that could contain the features on its outer edges
+            tileMatrix = tiling.buildTileMatrix(adapter)
+                    .setIncludeOuterEdges(queryExtent != null);
             return this;
         } catch (TilingException e) {
             throw new ExecutionException("Failed to build the tile matrix.", e);

@@ -113,8 +113,8 @@ public class DimensionScheme extends TilingScheme {
 
         double minX = getNearestNeighbor(gridX, extent.getLowerCorner().getX(), tileWidth);
         double minY = getNearestNeighbor(gridY, extent.getLowerCorner().getY(), tileHeight);
-        int columns = (int) Math.ceil((extent.getUpperCorner().getX() - minX) / tileWidth);
-        int rows = (int) Math.ceil((extent.getUpperCorner().getY() - minY) / tileHeight);
+        int columns = Math.max(1, (int) Math.ceil((extent.getUpperCorner().getX() - minX) / tileWidth));
+        int rows = Math.max(1, (int) Math.ceil((extent.getUpperCorner().getY() - minY) / tileHeight));
         Coordinate lowerCorner = Coordinate.of(minX, minY);
         Coordinate upperCorner = Coordinate.of(minX + columns * tileWidth, minY + rows * tileHeight);
 
