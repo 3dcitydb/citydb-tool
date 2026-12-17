@@ -13,6 +13,8 @@
   which flattened the hierarchy of nested attributes.
 - Fixed an issue where a filter on a generic attribute of a feature also matched attributes with the same name that
   are nested in another generic attribute, such as a generic attribute set.
+- Fixed an issue where the `info` command listed attributes nested in a generic attribute set as generic attributes
+  of the feature type.
 
 ## [2.0.0] - 2026-12-09
 
