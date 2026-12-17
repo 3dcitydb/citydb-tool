@@ -21,7 +21,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -61,7 +62,7 @@ public class ReportJsonBuilder {
     }
 
     private ObjectNode buildMetadata(ReportOptions options) {
-        String timestamp = TimeHelper.toDateTime(LocalDateTime.now().withNano(0))
+        String timestamp = OffsetDateTime.now(ZoneOffset.UTC).withNano(0)
                 .format(TimeHelper.DATE_TIME_FORMATTER);
 
         return Json.objectNode()
@@ -224,7 +225,7 @@ public class ReportJsonBuilder {
                 .put("name", adapter.getDatabaseMetadata().getSpatialReference().getName());
     }
 
-    private ObjectNode buildDatabaseConnection(DatabaseAdapter adapter) {
+    public ObjectNode buildDatabaseConnection(DatabaseAdapter adapter) {
         ObjectNode connection = Json.objectNode()
                 .put("databaseType", adapter.getConnectionDetails().getDatabaseType())
                 .put("host", adapter.getConnectionDetails().getHost())
