@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- The Oracle database adapter is now shipped with the distribution in the `extensions` folder, so that Oracle databases can be used out of the box via `--db-type oracle`.
+
 ### Fixed
 - Fixed an issue where surface data was lost during import when it was referenced via XLink but defined in an
   appearance excluded by the theme filter.
