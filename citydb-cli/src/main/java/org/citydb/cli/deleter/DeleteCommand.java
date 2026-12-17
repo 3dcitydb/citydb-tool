@@ -10,6 +10,7 @@ import org.citydb.cli.ExecutionException;
 import org.citydb.cli.common.*;
 import org.citydb.cli.deleter.options.MetadataOptions;
 import org.citydb.cli.deleter.options.QueryOptions;
+import org.citydb.cli.util.IdListHelper;
 import org.citydb.config.ConfigException;
 import org.citydb.database.adapter.DatabaseAdapter;
 import org.citydb.operation.deleter.Deleter;
@@ -19,12 +20,15 @@ import org.citydb.query.builder.sql.SqlBuildOptions;
 import org.citydb.query.executor.QueryExecutor;
 import org.citydb.query.executor.QueryResult;
 import org.citydb.query.filter.encoding.FilterParseException;
+import org.citydb.query.temptable.FeatureIdTable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
 import picocli.CommandLine;
 
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.concurrent.atomic.AtomicLong;
 
 @CommandLine.Command(
@@ -58,6 +62,10 @@ public class DeleteCommand implements Command {
     private QueryOptions queryOptions;
 
     @CommandLine.ArgGroup(exclusive = false,
+            heading = "ID list options:%n")
+    private DatabaseIdListOptions idListOptions;
+
+    @CommandLine.ArgGroup(exclusive = false,
             heading = "Time-based feature history options:%n")
     private ValidityOptions validityOptions;
 
@@ -78,18 +86,34 @@ public class DeleteCommand implements Command {
     @Override
     public Integer call() throws ExecutionException {
         DatabaseAdapter databaseAdapter = helper.connect(connectionOptions);
-
         DeleteOptions deleteOptions = getDeleteOptions();
+        Query query = getQuery(deleteOptions);
+
+        try (Connection connection = databaseAdapter.getPool().getConnection(false);
+             FeatureIdTable idTable = createIdTable(deleteOptions, connection, databaseAdapter)) {
+            if (idTable != null) {
+                query.addTempTableFilter(idTable.createFilter());
+            }
+
+            return deleteFeatures(query, deleteOptions, connection, databaseAdapter)
+                    ? CommandLine.ExitCode.OK
+                    : CommandLine.ExitCode.SOFTWARE;
+        } catch (SQLException e) {
+            throw new ExecutionException("Failed to query the features to delete.", e);
+        }
+    }
+
+    private boolean deleteFeatures(Query query, DeleteOptions deleteOptions, Connection connection, DatabaseAdapter databaseAdapter) throws ExecutionException {
         int commitAfter = deleteOptions.getCommitAfter();
         boolean autoCommit = !preview && commitAfter > 0;
 
         DeleteLogger deleteLogger = new DeleteLogger(autoCommit, databaseAdapter);
         Deleter.TransactionMode transactionMode = Deleter.TransactionMode.COMMIT_SESSION;
 
-        Query query = getQuery(deleteOptions);
         QueryExecutor executor = helper.getQueryExecutor(query,
                 SqlBuildOptions.defaults().omitDistinct(true),
                 helper.resolveAgainstWorkingDir(tempDirectory),
+                connection,
                 databaseAdapter);
 
         AtomicLong counter = new AtomicLong();
@@ -164,9 +188,14 @@ public class DeleteCommand implements Command {
             }
         }
 
-        return shouldRun
-                ? CommandLine.ExitCode.OK
-                : CommandLine.ExitCode.SOFTWARE;
+        return shouldRun;
+    }
+
+    private FeatureIdTable createIdTable(DeleteOptions deleteOptions, Connection connection, DatabaseAdapter adapter) throws ExecutionException {
+        IdList idList = deleteOptions.getIdList().orElse(null);
+        return idList != null
+                ? IdListHelper.of(idList).createIdTable(connection, adapter)
+                : null;
     }
 
     private Query getQuery(DeleteOptions deleteOptions) throws ExecutionException {
@@ -195,6 +224,10 @@ public class DeleteCommand implements Command {
 
         if (Command.hasMatchedOption("--commit", commandSpec)) {
             deleteOptions.setCommitAfter(commit);
+        }
+
+        if (idListOptions != null) {
+            deleteOptions.setIdList(idListOptions.getIdList());
         }
 
         if (metadataOptions != null) {

@@ -90,6 +90,16 @@ class IdListTest {
         assertEquals(List.of("1", "20"), List.copyOf(idList.getIds()));
     }
 
+    @Test
+    void distinguishesEmptyListsFromMissingSources() {
+        assertFalse(mapper.readValue("{\"column\": 1}", IdList.class).hasSource());
+        assertTrue(mapper.readValue("{\"file\": \"ids.txt\"}", IdList.class).hasSource());
+
+        IdList idList = mapper.readValue("{\"ids\": []}", IdList.class);
+        assertTrue(idList.hasSource());
+        assertFalse(idList.hasIds());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
             "{\"column\": 0}",

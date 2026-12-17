@@ -28,6 +28,10 @@ public class IdList {
     private String commentMarker;
     private String encoding;
 
+    public boolean hasSource() {
+        return ids != null || file != null;
+    }
+
     public boolean hasIds() {
         return ids != null && !ids.isEmpty();
     }
