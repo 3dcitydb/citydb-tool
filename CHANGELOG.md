@@ -10,8 +10,6 @@
 - Added API support for restricting database queries to a list of feature IDs with the new `FeatureIdTable`.
 
 ### Changed
-- **Breaking**: Renamed the `IdList` class for reading IDs from CSV files to `IdListReader`. `IdListOptions` no longer uses
-  a backslash as escape character by default, and `getEscape` returns an `Optional`.
 - The `--id` option of the `import` commands no longer discards the other filter options of a configuration file but is
   combined with them.
 
