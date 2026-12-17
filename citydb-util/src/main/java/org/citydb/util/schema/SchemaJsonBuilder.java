@@ -6,10 +6,16 @@
 package org.citydb.util.schema;
 
 import org.citydb.core.json.Json;
+import org.citydb.core.time.TimeHelper;
+import org.citydb.database.adapter.DatabaseAdapter;
+import org.citydb.util.report.ReportJsonBuilder;
+import org.citydb.util.report.options.FeatureScope;
 import org.citydb.util.schema.PropertyDescription.Multiplicity;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 public class SchemaJsonBuilder {
@@ -23,11 +29,21 @@ public class SchemaJsonBuilder {
 
     public ObjectNode build(DatabaseDescription database, List<TypeDescription> types) {
         ObjectNode object = Json.objectNode();
-        object.putObject("database")
-                .put("name", database.name())
-                .put("version", database.version().toString());
-        ArrayNode array = object.putArray("types");
-        types.forEach(type -> array.add(build(type)));
+        object.set("database", buildDatabase(database));
+        object.set("types", buildTypes(types));
+        return object;
+    }
+
+    public ObjectNode build(DatabaseDescription database, List<TypeDescription> types, DatabaseAdapter adapter,
+                            FeatureScope scope) {
+        ObjectNode object = Json.objectNode();
+        object.set("database", buildDatabase(database)
+                .set("connection", ReportJsonBuilder.newInstance().buildDatabaseConnection(adapter)));
+        object.putObject("metadata")
+                .put("generatedAt", OffsetDateTime.now(ZoneOffset.UTC).withNano(0)
+                        .format(TimeHelper.DATE_TIME_FORMATTER))
+                .put("featureScope", scope.toValue());
+        object.set("types", buildTypes(types));
         return object;
     }
 
@@ -57,7 +73,38 @@ public class SchemaJsonBuilder {
             object.set("properties", buildProperties(properties));
         }
 
+        type.genericAttributes()
+                .filter(genericAttributes -> !genericAttributes.isEmpty())
+                .ifPresent(genericAttributes -> object.set("genericAttributes",
+                        buildGenericAttributes(genericAttributes)));
+
         return object;
+    }
+
+    private ObjectNode buildDatabase(DatabaseDescription database) {
+        return Json.objectNode()
+                .put("name", database.name())
+                .put("version", database.version().toString());
+    }
+
+    private ArrayNode buildTypes(List<TypeDescription> types) {
+        ArrayNode array = Json.arrayNode();
+        types.forEach(type -> array.add(build(type)));
+        return array;
+    }
+
+    private ArrayNode buildGenericAttributes(List<GenericAttributeDescription> genericAttributes) {
+        ArrayNode array = Json.arrayNode();
+        for (GenericAttributeDescription genericAttribute : genericAttributes) {
+            ObjectNode object = array.addObject()
+                    .put("name", genericAttribute.name());
+            object.set("types", Json.arrayOf(genericAttribute.types()));
+            if (!genericAttribute.attributes().isEmpty()) {
+                object.set("attributes", buildGenericAttributes(genericAttribute.attributes()));
+            }
+        }
+
+        return array;
     }
 
     private ArrayNode buildProperties(List<PropertyDescription> properties) {

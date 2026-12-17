@@ -8,11 +8,15 @@ package org.citydb.util.schema;
 import org.citydb.database.DatabaseConstants;
 import org.citydb.database.adapter.DatabaseAdapter;
 import org.citydb.database.schema.*;
+import org.citydb.database.util.StatisticsHelper;
+import org.citydb.database.util.StatisticsHelper.GenericAttributeInfo;
 import org.citydb.model.common.Name;
 import org.citydb.model.common.Namespaces;
 import org.citydb.model.common.PrefixedName;
+import org.citydb.util.report.options.FeatureScope;
 import org.citydb.util.schema.PropertyDescription.Multiplicity;
 
+import java.sql.SQLException;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -26,13 +30,16 @@ public class SchemaDescriber {
 
     private final DatabaseDescription database;
     private final SchemaMapping schemaMapping;
+    private final StatisticsHelper statisticsHelper;
     private final List<Type<?>> types;
     private final Map<Type<?>, List<String>> subTypes;
     private final boolean hasMultiplicity;
 
-    private SchemaDescriber(DatabaseDescription database, SchemaMapping schemaMapping) {
+    private SchemaDescriber(DatabaseDescription database, SchemaMapping schemaMapping,
+                            StatisticsHelper statisticsHelper) {
         this.database = database;
         this.schemaMapping = schemaMapping;
+        this.statisticsHelper = statisticsHelper;
         types = getTypes();
         subTypes = getSubTypes();
         hasMultiplicity = types.stream()
@@ -43,7 +50,8 @@ public class SchemaDescriber {
     public static SchemaDescriber of(DatabaseAdapter adapter) {
         return new SchemaDescriber(
                 new DatabaseDescription(DatabaseConstants.CITYDB_NAME, adapter.getDatabaseMetadata().getVersion()),
-                adapter.getSchemaAdapter().getSchemaMapping());
+                adapter.getSchemaAdapter().getSchemaMapping(),
+                adapter.getSchemaAdapter().getStatisticsHelper());
     }
 
     public DatabaseDescription getDatabase() {
@@ -70,7 +78,8 @@ public class SchemaDescriber {
                 type instanceof DataType dataType ? getValueProperty(dataType) : Optional.empty(),
                 type.getSuperType().map(this::getName),
                 subTypes.getOrDefault(type, List.of()),
-                describeProperties(type));
+                describeProperties(type),
+                Optional.empty());
     }
 
     public List<TypeDescription> describeWithSuperTypes(Collection<Type<?>> types) {
@@ -85,6 +94,16 @@ public class SchemaDescriber {
         return Stream.concat(requested.stream(), superTypes.stream())
                 .map(this::describe)
                 .toList();
+    }
+
+    public Map<String, List<GenericAttributeDescription>> describeGenericAttributes(FeatureScope scope) throws SQLException {
+        return describeGenericAttributes(getFeatureTypes(types), List.of(), scope);
+    }
+
+    public Map<String, List<GenericAttributeDescription>> describeGenericAttributes(Collection<Type<?>> types,
+                                                                                    FeatureScope scope) throws SQLException {
+        List<FeatureType> featureTypes = getFeatureTypes(types);
+        return featureTypes.isEmpty() ? Map.of() : describeGenericAttributes(featureTypes, featureTypes, scope);
     }
 
     public Type<?> resolve(PrefixedName name) throws SchemaException {
@@ -112,6 +131,52 @@ public class SchemaDescriber {
         }
 
         return candidates.get(0);
+    }
+
+    private Map<String, List<GenericAttributeDescription>> describeGenericAttributes(List<FeatureType> featureTypes,
+                                                                                     List<FeatureType> filter,
+                                                                                     FeatureScope scope) throws SQLException {
+        List<GenericAttributeInfo> attributes = statisticsHelper.getGenericAttributeInfo(scope == FeatureScope.ACTIVE
+                ? StatisticsHelper.FeatureScope.ACTIVE
+                : StatisticsHelper.FeatureScope.ALL, filter);
+
+        Map<String, List<GenericAttributeDescription>> result = new LinkedHashMap<>();
+        for (FeatureType featureType : featureTypes) {
+            // the same features as selected by a filter on the feature type
+            Set<Integer> objectClassIds = schemaMapping.getObjectClassIds(featureType);
+            result.put(getName(featureType), describeGenericAttributes(attributes.stream()
+                    .filter(attribute -> objectClassIds.contains(attribute.featureType().getId()))
+                    .toList()));
+        }
+
+        return result;
+    }
+
+    private List<GenericAttributeDescription> describeGenericAttributes(List<GenericAttributeInfo> attributes) {
+        Map<String, Set<String>> types = new TreeMap<>();
+        Map<String, Map<String, Set<String>>> members = new HashMap<>();
+        for (GenericAttributeInfo attribute : attributes) {
+            Map<String, Set<String>> target = attribute.set().isPresent()
+                    ? members.computeIfAbsent(getGenericName(attribute.set().get()), k -> new TreeMap<>())
+                    : types;
+            target.computeIfAbsent(getGenericName(attribute.name()), k -> new TreeSet<>())
+                    .add(getName(attribute.dataType()));
+        }
+
+        return types.entrySet().stream()
+                .map(entry -> new GenericAttributeDescription(entry.getKey(), List.copyOf(entry.getValue()),
+                        members.getOrDefault(entry.getKey(), Map.of()).entrySet().stream()
+                                .map(member -> new GenericAttributeDescription(member.getKey(),
+                                        List.copyOf(member.getValue()), List.of()))
+                                .toList()))
+                .toList();
+    }
+
+    private List<FeatureType> getFeatureTypes(Collection<Type<?>> types) {
+        return types.stream()
+                .filter(FeatureType.class::isInstance)
+                .map(FeatureType.class::cast)
+                .toList();
     }
 
     private List<PropertyDescription> describeProperties(Type<?> type) {
@@ -229,6 +294,10 @@ public class SchemaDescriber {
 
     private boolean isADEHook(Type<?> type) {
         return type instanceof DataType && type.getName().getLocalName().startsWith(ADE_HOOK_PREFIX);
+    }
+
+    private String getGenericName(String name) {
+        return schemaMapping.getPrefixedName(Name.of(name, Namespaces.GENERICS));
     }
 
     private String getName(SchemaObject object) {

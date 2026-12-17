@@ -100,6 +100,7 @@ public class SchemaTextBuilder {
         buildGroup("Attributes", attributes, nameWidth, multiplicityWidth, consumer);
         buildGroup("Geometries", geometries, nameWidth, multiplicityWidth, consumer);
         buildGroup("Related objects", relatedObjects, nameWidth, multiplicityWidth, consumer);
+        type.genericAttributes().ifPresent(genericAttributes -> buildGenericAttributes(genericAttributes, consumer));
     }
 
     private void buildList(String title, TypeDescription.Kind kind, List<TypeDescription> types,
@@ -165,6 +166,32 @@ public class SchemaTextBuilder {
 
             buildProperties(property.properties(), indent + INDENT, nameWidth, multiplicityWidth, consumer);
         }
+    }
+
+    private void buildGenericAttributes(List<GenericAttributeDescription> genericAttributes,
+                                        Consumer<String> consumer) {
+        if (genericAttributes.isEmpty()) {
+            consumer.accept("Generic attributes: none");
+        } else {
+            consumer.accept("Generic attributes:");
+            buildGenericAttributes(genericAttributes, INDENT, getGenericNameWidth(genericAttributes, INDENT), consumer);
+        }
+    }
+
+    private void buildGenericAttributes(List<GenericAttributeDescription> genericAttributes, String indent,
+                                        int nameWidth, Consumer<String> consumer) {
+        for (GenericAttributeDescription genericAttribute : genericAttributes) {
+            consumer.accept(pad(indent + genericAttribute.name(), nameWidth) + COLUMN_SEPARATOR +
+                    String.join(", ", genericAttribute.types()));
+            buildGenericAttributes(genericAttribute.attributes(), indent + INDENT, nameWidth, consumer);
+        }
+    }
+
+    private int getGenericNameWidth(List<GenericAttributeDescription> genericAttributes, String indent) {
+        return genericAttributes.stream()
+                .mapToInt(genericAttribute -> Math.max(indent.length() + genericAttribute.name().length(),
+                        getGenericNameWidth(genericAttribute.attributes(), indent + INDENT)))
+                .max().orElse(0);
     }
 
     private int getNameWidth(List<PropertyDescription> properties, String indent) {

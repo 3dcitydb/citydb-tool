@@ -22,10 +22,16 @@ public record TypeDescription(
         Optional<String> valueProperty,
         Optional<String> superType,
         List<String> subTypes,
-        List<PropertyDescription> properties) {
+        List<PropertyDescription> properties,
+        Optional<List<GenericAttributeDescription>> genericAttributes) {
 
     public enum Kind {
         FEATURE_TYPE,
         DATA_TYPE
+    }
+
+    public TypeDescription withGenericAttributes(List<GenericAttributeDescription> genericAttributes) {
+        return new TypeDescription(name, kind, objectClassId, description, isAbstract, isTopLevel, valueType,
+                arrayType, valueProperty, superType, subTypes, properties, Optional.of(genericAttributes));
     }
 }
