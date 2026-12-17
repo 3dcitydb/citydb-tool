@@ -20,6 +20,8 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.HashSet;
+import java.util.Set;
 
 public class IdListHelper {
     private final Logger logger = LoggerFactory.getLogger(IdListHelper.class);
@@ -34,9 +36,7 @@ public class IdListHelper {
     }
 
     public FeatureIdTable createIdTable(Connection connection, DatabaseAdapter adapter) throws ExecutionException {
-        if (!idList.hasSource()) {
-            throw new ExecutionException("The ID list must contain IDs or the path to an ID file.");
-        }
+        checkSource();
 
         FeatureIdTable idTable = null;
         try {
@@ -45,12 +45,10 @@ public class IdListHelper {
                     : FeatureIdTable.ofObjectIds(connection, adapter);
 
             addIds(idTable);
-            Path file = idList.getFile()
-                    .map(path -> CliConstants.WORKING_DIR.resolve(path).normalize())
-                    .orElse(null);
+            Path file = getFile();
             String firstId = file != null ? addIds(file, idTable) : null;
 
-            logIds(idTable, file, firstId);
+            logIds(idTable.countDistinct(), idTable.size(), file, firstId);
             return idTable;
         } catch (Exception e) {
             try (FeatureIdTable tableToClose = idTable) {
@@ -59,6 +57,50 @@ public class IdListHelper {
                 throw new ExecutionException("Failed to load the ID list.", e);
             }
         }
+    }
+
+    public Set<String> readObjectIds() throws ExecutionException {
+        checkSource();
+        if (idList.getType() != IdType.OBJECT_ID) {
+            throw new ExecutionException("Features in input files can only be selected by objectId, " +
+                    "not by database ID.");
+        }
+
+        Set<String> ids = new HashSet<>(idList.getIds());
+        long size = ids.size();
+        String firstId = null;
+
+        Path file = getFile();
+        if (file != null) {
+            try (IdListReader reader = IdListReader.of(file, idList.toIdListOptions())) {
+                while (reader.hasNext()) {
+                    String id = reader.nextId();
+                    ids.add(id);
+                    size++;
+
+                    if (firstId == null) {
+                        firstId = id;
+                    }
+                }
+            } catch (Exception e) {
+                throw new ExecutionException("Failed to load the ID list.", e);
+            }
+        }
+
+        logIds(ids.size(), size, file, firstId);
+        return ids;
+    }
+
+    private void checkSource() throws ExecutionException {
+        if (!idList.hasSource()) {
+            throw new ExecutionException("The ID list must contain IDs or the path to an ID file.");
+        }
+    }
+
+    private Path getFile() {
+        return idList.getFile()
+                .map(path -> CliConstants.WORKING_DIR.resolve(path).normalize())
+                .orElse(null);
     }
 
     private void addIds(FeatureIdTable idTable) throws IdListException, SQLException {
@@ -99,8 +141,7 @@ public class IdListHelper {
         return firstId;
     }
 
-    private void logIds(FeatureIdTable idTable, Path file, String firstId) throws SQLException {
-        long count = idTable.countDistinct();
+    private void logIds(long count, long size, Path file, String firstId) {
         if (file != null) {
             logger.info("Processing only features matching the {} {} {} (column {}{}).", count,
                     idList.hasIds() ? "given ID(s), including those from" : "ID(s) from",
@@ -113,8 +154,8 @@ public class IdListHelper {
             logger.info("Processing only features matching the {} given ID(s).", count);
         }
 
-        if (count < idTable.size()) {
-            logger.debug("Ignoring {} duplicate ID(s).", idTable.size() - count);
+        if (count < size) {
+            logger.debug("Ignoring {} duplicate ID(s).", size - count);
         }
     }
 }

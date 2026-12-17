@@ -25,6 +25,13 @@ public class Filter implements org.citydb.io.reader.filter.Filter {
         }
     };
 
+    public static final Filter REJECT_ALL = new Filter() {
+        @Override
+        public Result test(Feature feature) {
+            return Result.SKIP;
+        }
+    };
+
     private final List<FilterPredicate> predicates;
     private final long startIndex;
     private final long limit;

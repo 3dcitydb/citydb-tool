@@ -14,9 +14,6 @@ public class FilterOptions implements Option {
     private TypeNameOptions typeNameOptions;
 
     @CommandLine.ArgGroup(exclusive = false)
-    private IdOptions idOptions;
-
-    @CommandLine.ArgGroup(exclusive = false)
     private BboxOptions bboxOptions;
 
     @CommandLine.ArgGroup(exclusive = false)
@@ -26,10 +23,6 @@ public class FilterOptions implements Option {
         org.citydb.io.reader.options.FilterOptions options = new org.citydb.io.reader.options.FilterOptions();
         if (typeNameOptions != null) {
             options.setFeatureTypes(typeNameOptions.getTypeNames());
-        }
-
-        if (idOptions != null) {
-            options.setIds(idOptions.getIds());
         }
 
         if (bboxOptions != null) {
