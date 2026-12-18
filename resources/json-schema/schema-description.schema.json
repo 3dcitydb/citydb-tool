@@ -1,0 +1,269 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://3dcitydb.org/citydb-tool/json-schema/@major@.@minor@/schema-description.schema.json",
+  "title": "Schema description schema",
+  "description": "JSON schema for the descriptions of feature types and data types.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "metadata",
+    "types"
+  ],
+  "properties": {
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "database"
+      ],
+      "dependentRequired": {
+        "generatedAt": [
+          "featureScope"
+        ],
+        "featureScope": [
+          "generatedAt"
+        ]
+      },
+      "properties": {
+        "database": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "version"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "connection": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "databaseType",
+                "host",
+                "port",
+                "database",
+                "schema",
+                "user"
+              ],
+              "properties": {
+                "databaseType": {
+                  "type": "string"
+                },
+                "host": {
+                  "type": "string"
+                },
+                "port": {
+                  "type": "integer"
+                },
+                "database": {
+                  "type": "string"
+                },
+                "schema": {
+                  "type": "string"
+                },
+                "user": {
+                  "type": "string"
+                },
+                "properties": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "featureScope": {
+          "type": "string",
+          "enum": [
+            "active",
+            "all"
+          ]
+        }
+      }
+    },
+    "types": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/type"
+      }
+    }
+  },
+  "$defs": {
+    "type": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "abstract"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "featureType",
+            "dataType"
+          ]
+        },
+        "objectClassId": {
+          "type": "integer"
+        },
+        "description": {
+          "type": "string"
+        },
+        "abstract": {
+          "type": "boolean"
+        },
+        "topLevel": {
+          "type": "boolean"
+        },
+        "valueType": {
+          "$ref": "#/$defs/valueType"
+        },
+        "arrayType": {
+          "$ref": "#/$defs/arrayType"
+        },
+        "valueProperty": {
+          "type": "string"
+        },
+        "superType": {
+          "type": "string"
+        },
+        "subTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "properties": {
+          "$ref": "#/$defs/properties"
+        },
+        "genericAttributes": {
+          "$ref": "#/$defs/genericAttributes"
+        }
+      }
+    },
+    "genericAttributes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "types"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "attributes": {
+            "$ref": "#/$defs/genericAttributes"
+          }
+        }
+      }
+    },
+    "valueType": {
+      "type": "string",
+      "enum": [
+        "string",
+        "integer",
+        "double",
+        "boolean",
+        "timestamp"
+      ]
+    },
+    "arrayType": {
+      "type": "string",
+      "enum": [
+        "array",
+        "booleanArray",
+        "integerArray",
+        "doubleArray",
+        "stringArray"
+      ]
+    },
+    "properties": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "dependentRequired": {
+          "minOccurs": [
+            "maxOccurs"
+          ],
+          "maxOccurs": [
+            "minOccurs"
+          ]
+        },
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "relationType": {
+            "type": "string",
+            "enum": [
+              "contains",
+              "relates"
+            ]
+          },
+          "valueType": {
+            "$ref": "#/$defs/valueType"
+          },
+          "arrayType": {
+            "$ref": "#/$defs/arrayType"
+          },
+          "minOccurs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "maxOccurs": {
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "const": "unbounded"
+              }
+            ]
+          },
+          "properties": {
+            "$ref": "#/$defs/properties"
+          }
+        }
+      }
+    }
+  }
+}

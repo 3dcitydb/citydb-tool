@@ -28,6 +28,7 @@ import org.citydb.sqlbuilder.query.Select;
 import org.citydb.sqlbuilder.query.Selection;
 import org.citydb.sqlbuilder.schema.Column;
 import org.citydb.sqlbuilder.schema.Table;
+import org.citydb.sqlbuilder.schema.WildcardColumn;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -57,6 +58,10 @@ public abstract class StatisticsHelper {
     }
 
     public record SurfaceDataInfo(boolean hasMaterials, boolean hasTextures, boolean hasGeoreferencedTextures) {
+    }
+
+    public record GenericAttributeInfo(FeatureType featureType, Optional<String> set, String name, DataType dataType,
+                                       long count) {
     }
 
     public Map<FeatureType, Long> getFeatureCount(FeatureScope scope) throws SQLException {
@@ -424,40 +429,126 @@ public abstract class StatisticsHelper {
     }
 
     public Map<FeatureType, Map<String, Set<DataType>>> getGenericAttributes(FeatureScope scope, Connection connection) throws SQLException {
+        Map<FeatureType, Map<String, Set<DataType>>> genericAttributes = new IdentityHashMap<>();
+        for (GenericAttributeInfo attribute : getGenericAttributeInfo(scopeJoin(scope, Set.of()), false,
+                StatementOptions.defaults(), connection)) {
+            genericAttributes.computeIfAbsent(attribute.featureType(), k -> new HashMap<>())
+                    .computeIfAbsent(attribute.name(), k -> new HashSet<>())
+                    .add(attribute.dataType());
+        }
+
+        return genericAttributes;
+    }
+
+    public List<GenericAttributeInfo> getGenericAttributeInfo(FeatureScope scope) throws SQLException {
+        return getGenericAttributeInfo(scope, List.of());
+    }
+
+    public List<GenericAttributeInfo> getGenericAttributeInfo(FeatureScope scope, Connection connection) throws SQLException {
+        return getGenericAttributeInfo(scope, List.of(), connection);
+    }
+
+    public List<GenericAttributeInfo> getGenericAttributeInfo(FeatureScope scope, Collection<FeatureType> featureTypes) throws SQLException {
+        try (Connection connection = adapter.getPool().getConnection(true)) {
+            return getGenericAttributeInfo(scope, featureTypes, connection);
+        }
+    }
+
+    public List<GenericAttributeInfo> getGenericAttributeInfo(FeatureScope scope, Collection<FeatureType> featureTypes, Connection connection) throws SQLException {
+        Set<Integer> objectClassIds = featureTypes.isEmpty() ?
+                Set.of() :
+                getSchemaMapping().getObjectClassIds(featureTypes);
+        return !featureTypes.isEmpty() && objectClassIds.isEmpty() ?
+                new ArrayList<>() :
+                getGenericAttributeInfo(scopeJoin(scope, objectClassIds), true, StatementOptions.defaults(),
+                        connection);
+    }
+
+    public List<GenericAttributeInfo> getGenericAttributeInfo(Table features, StatementOptions options, Connection connection) throws SQLException {
+        return getGenericAttributeInfo((select, featureId) -> {
+            select.join(Joins.inner(features, "id", Operators.EQUAL_TO, featureId));
+            return features;
+        }, true, options, connection);
+    }
+
+    private List<GenericAttributeInfo> getGenericAttributeInfo(FeatureJoin featureJoin, boolean includeSetMembers, StatementOptions options, Connection connection) throws SQLException {
+        SchemaMapping schemaMapping = getSchemaMapping();
+        int namespaceId = schemaMapping.getNamespaceByURI(Namespaces.GENERICS).getId();
+        DataType setType = schemaMapping.getDataType(Name.of("GenericAttributeSet", Namespaces.GENERICS));
+        List<GenericAttributeInfo> attributes = new ArrayList<>();
+
+        StatementOptions statementOptions = StatementOptions.of(options).fetchSize(0);
+
         Select select = Select.newInstance();
         Table property = Table.of(org.citydb.database.schema.Table.PROPERTY.getName(), getSchema());
-        Table feature = joinFeatures(scope, select, property.column("feature_id"), Joins.INNER_JOIN);
-        SchemaMapping schemaMapping = getSchemaMapping();
-
-        select.distinct(true)
-                .select(feature.column("objectclass_id"))
-                .select(property.columns("name", "datatype_id"))
+        Table feature = featureJoin.join(select, property.column("feature_id"));
+        select.select(feature.column("objectclass_id"), property.column("name"), property.column("datatype_id"),
+                        Function.of("count", WildcardColumn.newInstance()))
                 .from(property)
-                .where(property.column("namespace_id")
-                                .eq(schemaMapping.getNamespaceByURI(Namespaces.GENERICS).getId()),
-                        property.column("parent_id").isNull());
+                .where(property.column("namespace_id").eq(namespaceId),
+                        property.column("parent_id").isNull())
+                .groupBy(feature.column("objectclass_id"), property.column("name"), property.column("datatype_id"));
 
-        Map<FeatureType, Map<String, Set<DataType>>> genericAttributes = new IdentityHashMap<>();
+        boolean hasSets = false;
         try (PreparedStatement stmt = adapter.getSchemaAdapter().getSqlHelper().prepareStatement(select, connection,
-                StatementOptions.defaults().fetchSize(0));
+                statementOptions);
              ResultSet rs = stmt.executeQuery()) {
             while (rs.next()) {
                 FeatureType featureType = schemaMapping.getFeatureType(rs.getInt(1));
                 String name = rs.getString(2);
-
-                if (Namespaces.GENERICS.equals(featureType.getName().getNamespace())
-                        && featureType.getDeclaredProperties().containsKey(Name.of(name, Namespaces.GENERICS))) {
-                    continue;
+                if (!isSchemaProperty(featureType, name)) {
+                    DataType dataType = schemaMapping.getDataType(rs.getInt(3));
+                    attributes.add(new GenericAttributeInfo(featureType, Optional.empty(), name, dataType,
+                            rs.getLong(4)));
+                    hasSets |= dataType == setType;
                 }
-
-                DataType dataType = schemaMapping.getDataType(rs.getInt(3));
-                genericAttributes.computeIfAbsent(featureType, k -> new IdentityHashMap<>())
-                        .computeIfAbsent(name, k -> new HashSet<>())
-                        .add(dataType);
             }
         }
 
-        return genericAttributes;
+        if (includeSetMembers && hasSets) {
+            Select nested = Select.newInstance();
+            Table member = Table.of(org.citydb.database.schema.Table.PROPERTY.getName(), getSchema());
+            Table set = Table.of(org.citydb.database.schema.Table.PROPERTY.getName(), getSchema());
+            nested.join(Joins.inner(set, "id", Operators.EQUAL_TO, member.column("parent_id")));
+            Table memberFeature = featureJoin.join(nested, member.column("feature_id"));
+            nested.select(memberFeature.column("objectclass_id"), set.column("name"), member.column("name"),
+                            member.column("datatype_id"), Function.of("count", WildcardColumn.newInstance()))
+                    .from(member)
+                    .where(member.column("namespace_id").eq(namespaceId),
+                            set.column("namespace_id").eq(namespaceId),
+                            set.column("datatype_id").eq(setType.getId()),
+                            set.column("parent_id").isNull())
+                    .groupBy(memberFeature.column("objectclass_id"), set.column("name"), member.column("name"),
+                            member.column("datatype_id"));
+
+            try (PreparedStatement stmt = adapter.getSchemaAdapter().getSqlHelper().prepareStatement(nested,
+                    connection, statementOptions);
+                 ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    attributes.add(new GenericAttributeInfo(schemaMapping.getFeatureType(rs.getInt(1)),
+                            Optional.of(rs.getString(2)), rs.getString(3), schemaMapping.getDataType(rs.getInt(4)),
+                            rs.getLong(5)));
+                }
+            }
+        }
+
+        return attributes;
+    }
+
+    private FeatureJoin scopeJoin(FeatureScope scope, Set<Integer> objectClassIds) {
+        return (select, featureId) -> {
+            Table feature = joinFeatures(scope, select, featureId, Joins.INNER_JOIN);
+            if (!objectClassIds.isEmpty()) {
+                select.where(Operators.in(feature.column("objectclass_id"), objectClassIds));
+            }
+
+            return feature;
+        };
+    }
+
+    private boolean isSchemaProperty(FeatureType featureType, String name) {
+        return Namespaces.GENERICS.equals(featureType.getName().getNamespace())
+                && featureType.getDeclaredProperties().containsKey(Name.of(name, Namespaces.GENERICS));
     }
 
     public Pair<FeatureType, Long> getAddressCount(FeatureScope scope) throws SQLException {
@@ -544,5 +635,10 @@ public abstract class StatisticsHelper {
 
     private String getSchema() {
         return adapter.getConnectionDetails().getSchema();
+    }
+
+    @FunctionalInterface
+    private interface FeatureJoin {
+        Table join(Select select, Column featureId);
     }
 }

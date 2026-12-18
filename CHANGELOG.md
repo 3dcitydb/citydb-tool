@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added
+- Added the `schema describe` command for showing the feature types and data types of the database schema with their
+  properties, supertypes and subtypes, either on the console or as JSON. The generic attributes stored for the feature
+  types can be included.
+- Added the `schema list` command for listing the feature types and data types, optionally as a tree.
 - Added the `--id`, `--id-file`, `--id-column`, `--id-delimiter` and `--id-type` options to the `export` and `delete`
   commands for processing only the features given by a list of IDs or by a CSV or text file.
 - Added the `--id-file`, `--id-column` and `--id-delimiter` options to the `import` commands for importing only the
@@ -22,6 +26,7 @@
   are nested in another generic attribute, such as a generic attribute set.
 - Fixed an issue where the `info` command listed attributes nested in a generic attribute set as generic attributes
   of the feature type.
+- Fixed an issue where `generatedAt` in the JSON output of the `info` command was given in local time instead of UTC.
 - Fixed an issue where features centered on the left or bottom edge of an auto-computed tiling extent were missing from
   tiled exports.
 - Fixed an issue where exports with `--tile-dimension` failed if the auto-computed tiling extent has no width or height.
