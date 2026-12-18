@@ -61,7 +61,7 @@ public class IdListReader implements AutoCloseable {
         try {
             format = options.toCSVFormat();
         } catch (IllegalArgumentException e) {
-            throw new IdListException("Invalid CSV settings for the ID file: " + e.getMessage(), e);
+            throw new IdListException("Invalid CSV settings: " + e.getMessage(), e);
         }
 
         Charset charset;
@@ -86,9 +86,9 @@ public class IdListReader implements AutoCloseable {
             }
 
             if (e instanceof NoSuchFileException) {
-                throw new IdListException("The ID file " + file + " does not exist.", e);
+                throw new IdListException("The file " + file + " does not exist.", e);
             } else if (e instanceof CharacterCodingException) {
-                throw new IdListException("The ID file is not encoded in " + options.getEncoding() + ".", e);
+                throw new IdListException("The file is not encoded in " + options.getEncoding() + ".", e);
             }
 
             throw e;
@@ -183,11 +183,11 @@ public class IdListReader implements AutoCloseable {
             return null;
         } catch (UncheckedIOException e) {
             if (e.getCause() instanceof CharacterCodingException) {
-                throw new IdListException("The ID file is not encoded in " + options.getEncoding() + ".",
+                throw new IdListException("The file is not encoded in " + options.getEncoding() + ".",
                         e.getCause());
             }
 
-            throw new IdListException("Failed to read the ID file at line " + parser.getCurrentLineNumber() + ".",
+            throw new IdListException("Failed to read the file at line " + parser.getCurrentLineNumber() + ".",
                     e.getCause());
         }
     }
