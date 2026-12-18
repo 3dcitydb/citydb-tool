@@ -29,7 +29,6 @@ import org.citydb.operation.exporter.Exporter;
 import org.citydb.operation.exporter.options.AppearanceOptions;
 import org.citydb.operation.exporter.options.ImplicitGeometryScope;
 import org.citydb.query.Query;
-import org.citydb.query.builder.QueryBuildException;
 import org.citydb.query.builder.sql.SqlBuildOptions;
 import org.citydb.query.executor.QueryExecutor;
 import org.citydb.query.executor.QueryResult;
@@ -70,6 +69,10 @@ public abstract class VisExportController<T extends VisFormatOptions> implements
     @CommandLine.ArgGroup(exclusive = false, order = Integer.MAX_VALUE,
             heading = "Query and filter options:%n")
     protected QueryOptions queryOptions;
+
+    @CommandLine.ArgGroup(exclusive = false, order = Integer.MAX_VALUE,
+            heading = "ID list options:%n")
+    protected DatabaseIdListOptions idListOptions;
 
     @CommandLine.ArgGroup(exclusive = false, order = Integer.MAX_VALUE,
             heading = "Time-based feature history options:%n")
@@ -278,7 +281,7 @@ public abstract class VisExportController<T extends VisFormatOptions> implements
         }
     }
 
-    private void configureTextureBuckets(VisExportOptions exportOptions, DatabaseAdapter databaseAdapter) throws ExecutionException {
+    private void configureTextureBuckets(VisExportOptions exportOptions, QueryExecutor executor) throws ExecutionException {
         if (!exportOptions.getAppearanceOptions()
                 .map(AppearanceOptions::isExportAppearances)
                 .orElse(true)) {
@@ -287,10 +290,8 @@ public abstract class VisExportController<T extends VisFormatOptions> implements
 
         long featureCount;
         try {
-            featureCount = QueryExecutor.builder(databaseAdapter)
-                    .build(getQuery(exportOptions))
-                    .countHits();
-        } catch (QueryBuildException | SQLException e) {
+            featureCount = executor.countHits();
+        } catch (SQLException e) {
             throw new ExecutionException("Failed to count features for texture-bucket sizing.", e);
         }
 
@@ -298,11 +299,7 @@ public abstract class VisExportController<T extends VisFormatOptions> implements
                 / FEATURES_PER_TEXTURE_BUCKET);
         logger.debug("Sized texture buckets to {} for {} features.", buckets, featureCount);
 
-        AppearanceOptions appearanceOptions = exportOptions.getAppearanceOptions()
-                .orElseGet(AppearanceOptions::new);
-        appearanceOptions.setNumberOfTextureBuckets(buckets);
-
-        exportOptions.setAppearanceOptions(appearanceOptions);
+        getAppearanceOptions(exportOptions).setNumberOfTextureBuckets(buckets);
     }
 
     @Override
@@ -342,110 +339,124 @@ public abstract class VisExportController<T extends VisFormatOptions> implements
 
         helper.logIndexStatus(Level.INFO, databaseAdapter);
 
-        // Everything that can still fail without the writer is done before
-        // the temp directory below is created, so a failure here leaves
-        // nothing behind.
-        configureTextureBuckets(exportOptions, databaseAdapter);
         Query query = getQuery(exportOptions);
-
-        // Pre-create a unique temp directory shared by the DB exporter and the
-        // VisWriter stores. The DB exporter's OutputFile is rooted here (see
-        // setOutputFile below), so external files it emits — textures under the
-        // default "appearance" folder, library objects under "library-objects" —
-        // land inside this temp tree. Having both write into one directory keeps
-        // all intermediate files together so --temp-dir redirects everything, and
-        // lets close-time deletion clean the whole tree in one shot without racing
-        // concurrent exports (each run gets its own .citydb-vis-tmp-* subdirectory).
-        Path file = helper.resolveAgainstWorkingDir(outputFile);
-        Path outputFileParent = file.toAbsolutePath().normalize().getParent();
-        Path tempDir;
-        try {
-            Path tempRoot = helper.resolveAgainstWorkingDir(tempDirectory);
-            if (tempRoot == null) {
-                tempRoot = outputFileParent;
-            }
-            Files.createDirectories(tempRoot);
-            tempDir = Files.createTempDirectory(tempRoot, ".citydb-vis-tmp-");
-            exportOptions.setOutputFile(new RegularOutputFile(tempDir.resolve("temp")));
-        } catch (IOException e) {
-            throw new ExecutionException("Failed to create temp directory for vis export.", e);
-        }
-        writeOptions.setTempDirectory(tempDir);
 
         FeatureStatistics statistics = new FeatureStatistics(databaseAdapter);
         AtomicLong counter = new AtomicLong();
 
-        // The writer removes the temp directory when it is closed. Until it
-        // exists nobody else does, so a writer that could not be created
-        // (e.g., rejected output path) must not leave the directory behind.
-        boolean writerCreated = false;
-        try (OutputFile output = builder.newOutputFile(file);
-             FeatureWriter writer = ioAdapter.createWriter(output, writeOptions)) {
-            writerCreated = true;
-            Exporter exporter = Exporter.newInstance();
-
-            logger.info("Exporting to {} file {}.",
-                    ioManager.getFileFormat(ioAdapter),
-                    getOutputLocation(output.getFile(), formatOptions));
-
-            QueryExecutor executor = helper.getQueryExecutor(query,
+        try (VisExportQueryHelper queryHelper = VisExportQueryHelper.of(query,
+                exportOptions.getIdList().orElse(null), databaseAdapter)) {
+            QueryExecutor executor = queryHelper.getQueryExecutor(
                     SqlBuildOptions.defaults().omitDistinct(true),
-                    helper.resolveAgainstWorkingDir(tempDirectory),
-                    databaseAdapter);
+                    helper.resolveAgainstWorkingDir(tempDirectory));
 
-            logger.debug("Querying features for export...");
-            logger.trace("Using SQL query:\n{}", helper.getFormattedSql(executor.getSelect(), databaseAdapter));
+            // Everything that can still fail without the writer is done before
+            // the temp directory below is created, so a failure here leaves
+            // nothing behind.
+            configureTextureBuckets(exportOptions, executor);
 
-            long sequenceId = 1;
-            try (QueryResult result = executor.executeQuery()) {
-                exporter.startSession(databaseAdapter, exportOptions);
-                while (shouldRun && result.hasNext()) {
-                    long id = result.getId();
-                    exporter.exportFeature(id, sequenceId++).whenComplete((feature, t) -> {
-                        if (feature == null) {
-                            abort(null, id, writer, t);
-                            return;
-                        }
-
-                        try {
-                            ImplicitReferencePointReprojector.reproject(feature, databaseAdapter);
-                            writer.write(feature, (success, e) -> {
-                                if (success != Boolean.TRUE) {
-                                    abort(feature, id, writer, e);
-                                    return;
-                                }
-
-                                statistics.add(feature);
-                                long count = counter.incrementAndGet();
-                                if (count % 1000 == 0) {
-                                    logger.info("{} features exported.", count);
-                                }
-                            });
-                        } catch (Throwable e) {
-                            abort(feature, id, writer, e);
-                        }
-                    });
+            // Pre-create a unique temp directory shared by the DB exporter and the
+            // VisWriter stores. The DB exporter's OutputFile is rooted here (see
+            // setOutputFile below), so external files it emits — textures under the
+            // default "appearance" folder, library objects under "library-objects" —
+            // land inside this temp tree. Having both write into one directory keeps
+            // all intermediate files together so --temp-dir redirects everything, and
+            // lets close-time deletion clean the whole tree in one shot without racing
+            // concurrent exports (each run gets its own .citydb-vis-tmp-* subdirectory).
+            Path file = helper.resolveAgainstWorkingDir(outputFile);
+            Path outputFileParent = file.toAbsolutePath().normalize().getParent();
+            Path tempDir;
+            try {
+                Path tempRoot = helper.resolveAgainstWorkingDir(tempDirectory);
+                if (tempRoot == null) {
+                    tempRoot = outputFileParent;
                 }
+                Files.createDirectories(tempRoot);
+                tempDir = Files.createTempDirectory(tempRoot, ".citydb-vis-tmp-");
+                exportOptions.setOutputFile(new RegularOutputFile(tempDir.resolve("temp")));
+            } catch (IOException e) {
+                throw new ExecutionException("Failed to create temp directory for vis export.", e);
+            }
+            writeOptions.setTempDirectory(tempDir);
+
+            // The writer removes the temp directory when it is closed. Until it
+            // exists nobody else does, so a writer that could not be created
+            // (e.g., rejected output path) must not leave the directory behind.
+            boolean writerCreated = false;
+            try (OutputFile output = builder.newOutputFile(file);
+                 FeatureWriter writer = ioAdapter.createWriter(output, writeOptions);
+                 Exporter exporter = Exporter.newInstance()) {
+                writerCreated = true;
+
+                logger.info("Exporting to {} file {}.",
+                        ioManager.getFileFormat(ioAdapter),
+                        getOutputLocation(output.getFile(), formatOptions));
+
+                logger.debug("Querying features for export...");
+                logger.trace("Using SQL query:\n{}", helper.getFormattedSql(executor.getSelect(), databaseAdapter));
+
+                long sequenceId = 1;
+                try (QueryResult result = executor.executeQuery()) {
+                    exporter.startSession(databaseAdapter, exportOptions);
+                    while (shouldRun && result.hasNext()) {
+                        long id = result.getId();
+                        exporter.exportFeature(id, sequenceId++).whenComplete((feature, t) -> {
+                            if (feature == null) {
+                                abort(null, id, writer, t);
+                                return;
+                            }
+
+                            try {
+                                ImplicitReferencePointReprojector.reproject(feature, databaseAdapter);
+                                writer.write(feature, (success, e) -> {
+                                    if (success != Boolean.TRUE) {
+                                        abort(feature, id, writer, e);
+                                        return;
+                                    }
+
+                                    statistics.add(feature);
+                                    long count = counter.incrementAndGet();
+                                    if (count % 1000 == 0) {
+                                        logger.info("{} features exported.", count);
+                                    }
+                                });
+                            } catch (Throwable e) {
+                                abort(feature, id, writer, e);
+                            }
+                        });
+                    }
+                }
+
+                // All feature IDs are read at this point. Unlike the regular
+                // export, the writer does most of its work on close, so the
+                // query connection is released now instead of staying idle
+                // in a transaction until then.
+                queryHelper.close();
+            } catch (Throwable e) {
+                logger.warn("Database export aborted due to an error.");
+                throw new ExecutionException("A fatal error has occurred during export.", e);
             } finally {
-                exporter.closeSession();
+                if (!writerCreated) {
+                    deleteTempDirectory(tempDir);
+                }
             }
         } catch (Throwable e) {
-            logger.warn("Database export aborted due to an error.");
-            throw new ExecutionException("A fatal error has occurred during export.", e);
+            shouldRun = false;
+            throw e;
         } finally {
-            if (!writerCreated) {
-                deleteTempDirectory(tempDir);
-            }
-
-            if (!statistics.isEmpty()) {
-                logger.info("Export summary:");
-                statistics.logFeatureSummary(Level.INFO);
-            } else {
-                logger.info("No features exported.");
-            }
+            logStatistics(statistics, "Export summary:", Level.INFO);
         }
 
         return shouldRun;
+    }
+
+    private void logStatistics(FeatureStatistics statistics, String title, Level level) {
+        if (!statistics.isEmpty()) {
+            logger.atLevel(level).log(title);
+            statistics.logFeatureSummary(level);
+        } else {
+            logger.atLevel(level).log("No features exported.");
+        }
     }
 
     /**
@@ -490,13 +501,14 @@ public abstract class VisExportController<T extends VisFormatOptions> implements
             }
 
             if (queryOptions.getAppearanceOptions() != null) {
-                AppearanceOptions appearanceOptions = exportOptions.getAppearanceOptions()
-                        .orElseGet(AppearanceOptions::new);
-                appearanceOptions
+                getAppearanceOptions(exportOptions)
                         .setExportAppearances(queryOptions.getAppearanceOptions().isProcessAppearances())
                         .setThemes(queryOptions.getAppearanceOptions().getThemes());
-                exportOptions.setAppearanceOptions(appearanceOptions);
             }
+        }
+
+        if (idListOptions != null) {
+            exportOptions.setIdList(idListOptions.getIdList());
         }
 
         return exportOptions;
@@ -541,6 +553,13 @@ public abstract class VisExportController<T extends VisFormatOptions> implements
         }
 
         return writeOptions;
+    }
+
+    private AppearanceOptions getAppearanceOptions(VisExportOptions exportOptions) {
+        AppearanceOptions appearanceOptions = exportOptions.getAppearanceOptions()
+                .orElseGet(AppearanceOptions::new);
+        exportOptions.setAppearanceOptions(appearanceOptions);
+        return appearanceOptions;
     }
 
     private void abort(Feature feature, long id, FeatureWriter writer, Throwable e) {
