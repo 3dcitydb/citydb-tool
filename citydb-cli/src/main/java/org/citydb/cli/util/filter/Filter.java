@@ -3,7 +3,7 @@
  * Copyright virtualcitysystems GmbH <https://vc.systems>
  */
 
-package org.citydb.cli.importer.filter;
+package org.citydb.cli.util.filter;
 
 import org.citydb.config.common.CountLimit;
 import org.citydb.core.tuple.SimplePair;

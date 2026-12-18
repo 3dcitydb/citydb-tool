@@ -3,13 +3,11 @@
  * Copyright virtualcitysystems GmbH <https://vc.systems>
  */
 
-package org.citydb.cli.importer.options;
+package org.citydb.cli.common;
 
-import org.citydb.cli.common.Option;
-import org.citydb.cli.common.TypeNameOptions;
 import picocli.CommandLine;
 
-public class FilterOptions implements Option {
+public class InputFilterOptions implements Option {
     @CommandLine.ArgGroup(exclusive = false)
     private TypeNameOptions typeNameOptions;
 
@@ -19,7 +17,7 @@ public class FilterOptions implements Option {
     @CommandLine.ArgGroup(exclusive = false)
     private CountLimitOptions countLimitOptions;
 
-    public org.citydb.io.reader.options.FilterOptions getImportFilterOptions() {
+    public org.citydb.io.reader.options.FilterOptions getFilterOptions() {
         org.citydb.io.reader.options.FilterOptions options = new org.citydb.io.reader.options.FilterOptions();
         if (typeNameOptions != null) {
             options.setFeatureTypes(typeNameOptions.getTypeNames());

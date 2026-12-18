@@ -14,7 +14,7 @@ public class CountLimitOptions implements Option {
     private Long limit;
 
     @CommandLine.Option(names = "--start-index", paramLabel = "<index>",
-            description = "Index within the result set from which features are processed.")
+            description = "Index of the first selected feature to process (default: 0).")
     private Long startIndex;
 
     public CountLimit getCountLimit() {

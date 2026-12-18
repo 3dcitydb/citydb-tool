@@ -3,7 +3,7 @@
  * Copyright virtualcitysystems GmbH <https://vc.systems>
  */
 
-package org.citydb.cli.importer.filter;
+package org.citydb.cli.util.filter;
 
 import org.citydb.core.exception.UncheckedException;
 import org.citydb.database.adapter.DatabaseAdapter;
