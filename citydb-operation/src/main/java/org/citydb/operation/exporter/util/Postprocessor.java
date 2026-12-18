@@ -18,6 +18,7 @@ import org.citydb.model.util.GeometryInfo;
 import org.citydb.model.walker.ModelWalker;
 import org.citydb.operation.exporter.ExportHelper;
 
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -43,8 +44,11 @@ public class Postprocessor {
     public void process(Feature feature) {
         appearanceHelper.assignSurfaceData(feature, helper.getSurfaceDataMapper());
 
-        if (helper.getLodFilter().hasRemovedGeometry()) {
-            Set<String> featureIds = removeEmptyFeatures(feature);
+        boolean lodFilterRemovedGeometry = helper.getLodFilter().hasRemovedGeometry();
+        if (lodFilterRemovedGeometry || helper.getPropertyFilter().hasRemovedGeometry()) {
+            Set<String> featureIds = lodFilterRemovedGeometry
+                    ? removeEmptyFeatures(feature)
+                    : Collections.emptySet();
             Set<String> surfaceDataIds = appearanceHelper.removeEmptySurfaceData(feature);
 
             if (!featureIds.isEmpty() || !surfaceDataIds.isEmpty()) {
@@ -56,6 +60,10 @@ public class Postprocessor {
             }
 
             envelopeHelper.updateEnvelope(feature);
+        }
+
+        if (helper.getPropertyFilter().isEnabled()) {
+            helper.getPropertyFilter().apply(feature);
         }
 
         if (transformer != null) {

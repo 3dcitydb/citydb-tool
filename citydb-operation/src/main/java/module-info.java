@@ -27,6 +27,7 @@ module org.citydb.operation {
     exports org.citydb.operation.importer.property;
     exports org.citydb.operation.importer.reference;
     exports org.citydb.operation.importer.util;
+    exports org.citydb.operation.util;
 
     opens org.citydb.operation.deleter to tools.jackson.databind;
     opens org.citydb.operation.exporter to tools.jackson.databind;

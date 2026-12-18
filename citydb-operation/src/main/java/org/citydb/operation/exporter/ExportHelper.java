@@ -37,6 +37,7 @@ public class ExportHelper {
     private final SpatialReference targetSrs;
     private final ValidityFilter validityFilter;
     private final LodFilter lodFilter;
+    private final PropertyFilter propertyFilter;
     private final Postprocessor postprocessor;
     private final TableHelper tableHelper;
     private final SurfaceDataMapper surfaceDataMapper = new SurfaceDataMapper();
@@ -46,7 +47,8 @@ public class ExportHelper {
     private final Set<String> addressIdCache = new HashSet<>();
     private final Set<String> externalFileIdCache = new HashSet<>();
 
-    ExportHelper(DatabaseAdapter adapter, ExportOptions options, ImplicitGeometryRegistry implicitGeometryRegistry) throws SQLException, SrsException {
+    ExportHelper(DatabaseAdapter adapter, ExportOptions options, ImplicitGeometryRegistry implicitGeometryRegistry,
+                 PropertyProjection propertyProjection) throws SQLException, SrsException {
         this.adapter = adapter;
         this.options = options;
         this.implicitGeometryRegistry = implicitGeometryRegistry;
@@ -57,6 +59,7 @@ public class ExportHelper {
                 .orElse(adapter.getDatabaseMetadata().getSpatialReference());
         validityFilter = new ValidityFilter(options.getValidity());
         lodFilter = new LodFilter(options.getLodOptions().orElseGet(LodOptions::new));
+        propertyFilter = new PropertyFilter(propertyProjection);
         postprocessor = new Postprocessor(this);
         tableHelper = new TableHelper(this);
     }
@@ -87,6 +90,10 @@ public class ExportHelper {
 
     public LodFilter getLodFilter() {
         return lodFilter;
+    }
+
+    public PropertyFilter getPropertyFilter() {
+        return propertyFilter;
     }
 
     public SurfaceDataMapper getSurfaceDataMapper() {
@@ -180,6 +187,7 @@ public class ExportHelper {
 
     private void clear() {
         lodFilter.reset();
+        propertyFilter.reset();
         surfaceDataMapper.clear();
         featureIdCache.clear();
         surfaceDataIdCache.clear();

@@ -5,11 +5,13 @@
 
 package org.citydb.operation.exporter.hierarchy;
 
+import org.citydb.model.common.Name;
 import org.citydb.model.feature.Feature;
 import org.citydb.model.property.Attribute;
 import org.citydb.model.property.DataType;
 import org.citydb.model.property.Property;
 import org.citydb.model.property.PropertyDescriptor;
+import org.citydb.model.property.RelationType;
 import org.citydb.operation.exporter.ExportException;
 import org.citydb.operation.exporter.ExportHelper;
 import org.citydb.operation.exporter.address.AddressExporter;
@@ -22,6 +24,7 @@ import org.citydb.operation.exporter.property.PropertyExporter;
 import org.citydb.operation.exporter.property.PropertyStub;
 import org.citydb.operation.exporter.util.ImplicitGeometryRegistry;
 import org.citydb.operation.exporter.util.LodFilter;
+import org.citydb.operation.exporter.util.PropertyFilter;
 import org.citydb.operation.exporter.util.TableHelper;
 import org.citydb.operation.exporter.util.ValidityFilter;
 
@@ -35,6 +38,7 @@ public class HierarchyBuilder {
     private final ImplicitGeometryRegistry implicitGeometryRegistry;
     private final ValidityFilter validityFilter;
     private final LodFilter lodFilter;
+    private final PropertyFilter propertyFilter;
     private final TableHelper tableHelper;
     private final PropertyBuilder propertyBuilder;
     private final Hierarchy hierarchy = new Hierarchy();
@@ -48,6 +52,7 @@ public class HierarchyBuilder {
         implicitGeometryRegistry = helper.getImplicitGeometryRegistry();
         validityFilter = helper.getValidityFilter();
         lodFilter = helper.getLodFilter();
+        propertyFilter = helper.getPropertyFilter();
         tableHelper = helper.getTableHelper();
         propertyBuilder = new PropertyBuilder(helper);
         exportAppearances = helper.getOptions().getAppearanceOptions()
@@ -76,6 +81,7 @@ public class HierarchyBuilder {
         Set<Long> propertyIds = new HashSet<>();
         Set<Long> featureIds = new HashSet<>();
         Map<Long, Integer> referees = new HashMap<>();
+        Map<Long, Integer> containers = new HashMap<>();
 
         while (rs.next()) {
             if (!propertyIds.add(rs.getLong("id"))) {
@@ -98,6 +104,9 @@ public class HierarchyBuilder {
                 propertyStubs.computeIfAbsent(parentFeatureId, v -> new ArrayList<>()).add(propertyStub);
                 if (propertyStub.getDataType() == DataType.FEATURE_PROPERTY) {
                     referees.merge(featureId, 1, Integer::sum);
+                    if (propertyStub.getRelationType() == RelationType.CONTAINS) {
+                        containers.merge(featureId, 1, Integer::sum);
+                    }
                 }
             }
         }
@@ -112,15 +121,70 @@ public class HierarchyBuilder {
                 Feature feature = entry.getValue();
                 if (!removedFeatureIds.contains(featureId)) {
                     if (featureId != rootId && !validityFilter.filter(feature, root)) {
-                        removeFeature(featureId, removedFeatureIds, referees);
+                        removeFeature(featureId, removedFeatureIds, referees, containers);
                     } else {
                         hierarchy.addFeature(featureId, feature);
                     }
                 }
             }
 
+            if (propertyFilter.isEnabled()) {
+                removeExcludedProperties(removedFeatureIds, referees, containers);
+            }
+
             if (!removedFeatureIds.isEmpty()) {
                 hierarchy.getFeatures().keySet().removeAll(removedFeatureIds);
+            }
+        }
+    }
+
+    private void removeExcludedProperties(Set<Long> removedFeatureIds, Map<Long, Integer> referees,
+                                          Map<Long, Integer> containers) {
+        for (Map.Entry<Long, Feature> entry : hierarchy.getFeatures().entrySet()) {
+            long featureId = entry.getKey();
+            List<PropertyStub> propertyStubs = !removedFeatureIds.contains(featureId)
+                    ? this.propertyStubs.get(featureId)
+                    : null;
+            if (propertyStubs == null) {
+                continue;
+            }
+
+            Name featureType = entry.getValue().getFeatureType();
+            Set<Long> removedPropertyIds = new HashSet<>();
+            Map<Long, List<Long>> children = new HashMap<>();
+            for (PropertyStub propertyStub : propertyStubs) {
+                PropertyDescriptor descriptor = propertyStub.getDescriptor();
+                if (descriptor.getParentId() != 0) {
+                    children.computeIfAbsent(descriptor.getParentId(), v -> new ArrayList<>())
+                            .add(descriptor.getId());
+                } else if (propertyFilter.isExcluded(featureType, propertyStub.getName())) {
+                    removedPropertyIds.add(descriptor.getId());
+                }
+            }
+
+            if (removedPropertyIds.isEmpty()) {
+                continue;
+            }
+
+            Deque<Long> parentIds = new ArrayDeque<>(removedPropertyIds);
+            while (!parentIds.isEmpty()) {
+                for (long childId : children.getOrDefault(parentIds.pop(), List.of())) {
+                    if (removedPropertyIds.add(childId)) {
+                        parentIds.push(childId);
+                    }
+                }
+            }
+
+            Iterator<PropertyStub> iterator = propertyStubs.iterator();
+            while (iterator.hasNext()) {
+                PropertyStub propertyStub = iterator.next();
+                if (removedPropertyIds.contains(propertyStub.getDescriptor().getId())) {
+                    iterator.remove();
+                    propertyFilter.removed(propertyStub);
+                    if (propertyStub.getDataType() == DataType.FEATURE_PROPERTY) {
+                        release(propertyStub, removedFeatureIds, referees, containers);
+                    }
+                }
             }
         }
     }
@@ -228,18 +292,29 @@ public class HierarchyBuilder {
         return hierarchy;
     }
 
-    private void removeFeature(long featureId, Set<Long> removedFeatureIds, Map<Long, Integer> referees) {
+    private void removeFeature(long featureId, Set<Long> removedFeatureIds, Map<Long, Integer> referees,
+                               Map<Long, Integer> containers) {
         removedFeatureIds.add(featureId);
         List<PropertyStub> propertyStubs = this.propertyStubs.remove(featureId);
         if (propertyStubs != null) {
             for (PropertyStub propertyStub : propertyStubs) {
                 if (propertyStub.getDataType() == DataType.FEATURE_PROPERTY) {
-                    long nestedFeatureId = propertyStub.getFeatureId();
-                    if (referees.merge(nestedFeatureId, -1, Integer::sum) == 0) {
-                        removeFeature(nestedFeatureId, removedFeatureIds, referees);
-                    }
+                    release(propertyStub, removedFeatureIds, referees, containers);
                 }
             }
+        }
+    }
+
+    private void release(PropertyStub propertyStub, Set<Long> removedFeatureIds, Map<Long, Integer> referees,
+                         Map<Long, Integer> containers) {
+        long featureId = propertyStub.getFeatureId();
+        boolean unreferenced = referees.merge(featureId, -1, Integer::sum) == 0;
+        boolean uncontained = propertyStub.getRelationType() == RelationType.CONTAINS
+                && containers.merge(featureId, -1, Integer::sum) == 0;
+        if ((unreferenced || uncontained)
+                && featureId != rootId
+                && !removedFeatureIds.contains(featureId)) {
+            removeFeature(featureId, removedFeatureIds, referees, containers);
         }
     }
 

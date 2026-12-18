@@ -12,19 +12,25 @@ import org.citydb.core.concurrent.LazyCheckedInitializer;
 import org.citydb.core.file.OutputFile;
 import org.citydb.core.file.output.RegularOutputFile;
 import org.citydb.model.common.Matrix3x4;
+import org.citydb.model.common.PrefixedName;
 import org.citydb.model.encoding.Matrix3x4Reader;
 import org.citydb.model.encoding.Matrix3x4Writer;
+import org.citydb.model.encoding.PrefixedNameKeyReader;
+import org.citydb.model.encoding.PrefixedNameKeyWriter;
 import org.citydb.model.feature.Validity;
 import org.citydb.operation.exporter.options.AppearanceOptions;
 import org.citydb.operation.exporter.options.ExternalFileResolver;
 import org.citydb.operation.exporter.options.ImplicitGeometryScope;
 import org.citydb.operation.exporter.options.LodOptions;
+import org.citydb.operation.exporter.options.PropertyOptions;
 import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.annotation.JsonSerialize;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 
 @SerializableConfig(name = "exportOptions")
@@ -41,6 +47,9 @@ public class ExportOptions {
     private Matrix3x4 affineTransform;
     private LodOptions lodOptions;
     private AppearanceOptions appearanceOptions;
+    @JsonSerialize(keyUsing = PrefixedNameKeyWriter.class)
+    @JsonDeserialize(keyUsing = PrefixedNameKeyReader.class)
+    private Map<PrefixedName, PropertyOptions> propertyOptions;
 
     @JsonIgnore
     private Validity validity;
@@ -111,6 +120,19 @@ public class ExportOptions {
 
     public ExportOptions setAppearanceOptions(AppearanceOptions appearanceOptions) {
         this.appearanceOptions = appearanceOptions;
+        return this;
+    }
+
+    public Map<PrefixedName, PropertyOptions> getPropertyOptions() {
+        if (propertyOptions == null) {
+            propertyOptions = new LinkedHashMap<>();
+        }
+
+        return propertyOptions;
+    }
+
+    public ExportOptions setPropertyOptions(Map<PrefixedName, PropertyOptions> propertyOptions) {
+        this.propertyOptions = propertyOptions;
         return this;
     }
 
