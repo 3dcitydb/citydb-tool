@@ -30,7 +30,6 @@ module org.citydb.cli {
     exports org.citydb.cli.importer.cityjson;
     exports org.citydb.cli.importer.duplicate;
     exports org.citydb.cli.importer.extension;
-    exports org.citydb.cli.importer.filter;
     exports org.citydb.cli.importer.options;
     exports org.citydb.cli.importer.util;
     exports org.citydb.cli.index;
@@ -43,9 +42,10 @@ module org.citydb.cli {
     exports org.citydb.cli.schema.describe;
     exports org.citydb.cli.schema.list;
     exports org.citydb.cli.util;
+    exports org.citydb.cli.util.filter;
 
     opens org.citydb.cli to info.picocli;
-    opens org.citydb.cli.common to info.picocli;
+    opens org.citydb.cli.common to info.picocli, tools.jackson.databind;
     opens org.citydb.cli.connect to info.picocli;
     opens org.citydb.cli.deleter to info.picocli, tools.jackson.databind;
     opens org.citydb.cli.deleter.options to info.picocli;

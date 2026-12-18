@@ -3,7 +3,7 @@
  * Copyright virtualcitysystems GmbH <https://vc.systems>
  */
 
-package org.citydb.cli.importer.filter;
+package org.citydb.cli.util.filter;
 
 import org.citydb.database.schema.FeatureType;
 import org.citydb.database.schema.SchemaMapping;

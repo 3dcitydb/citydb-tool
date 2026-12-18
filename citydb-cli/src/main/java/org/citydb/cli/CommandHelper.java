@@ -42,6 +42,7 @@ import org.slf4j.event.Level;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.function.Consumer;
@@ -158,9 +159,14 @@ public class CommandHelper {
     }
 
     public QueryExecutor getQueryExecutor(Query query, SqlBuildOptions options, Path tempDirectory, DatabaseAdapter adapter) throws ExecutionException {
+        return getQueryExecutor(query, options, tempDirectory, null, adapter);
+    }
+
+    public QueryExecutor getQueryExecutor(Query query, SqlBuildOptions options, Path tempDirectory, Connection connection, DatabaseAdapter adapter) throws ExecutionException {
         try {
             return QueryExecutor.builder(adapter)
                     .tempDirectory(tempDirectory)
+                    .connection(connection)
                     .build(query, options);
         } catch (QueryBuildException e) {
             throw new ExecutionException("Failed to build database query.", e);

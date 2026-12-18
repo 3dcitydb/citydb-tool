@@ -3,9 +3,8 @@
  * Copyright virtualcitysystems GmbH <https://vc.systems>
  */
 
-package org.citydb.cli.importer.options;
+package org.citydb.cli.common;
 
-import org.citydb.cli.common.Option;
 import org.citydb.io.reader.options.BboxMode;
 import org.citydb.model.geometry.Coordinate;
 import org.citydb.model.geometry.Envelope;

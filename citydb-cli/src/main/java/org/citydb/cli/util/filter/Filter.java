@@ -3,7 +3,7 @@
  * Copyright virtualcitysystems GmbH <https://vc.systems>
  */
 
-package org.citydb.cli.importer.filter;
+package org.citydb.cli.util.filter;
 
 import org.citydb.config.common.CountLimit;
 import org.citydb.core.tuple.SimplePair;
@@ -22,6 +22,13 @@ public class Filter implements org.citydb.io.reader.filter.Filter {
         @Override
         public Result test(Feature feature) {
             return Result.ACCEPT;
+        }
+    };
+
+    public static final Filter REJECT_ALL = new Filter() {
+        @Override
+        public Result test(Feature feature) {
+            return Result.SKIP;
         }
     };
 

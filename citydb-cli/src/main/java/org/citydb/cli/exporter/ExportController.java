@@ -80,6 +80,10 @@ public abstract class ExportController implements Command {
     protected QueryOptions queryOptions;
 
     @CommandLine.ArgGroup(exclusive = false, order = Integer.MAX_VALUE,
+            heading = "ID list options:%n")
+    protected DatabaseIdListOptions idListOptions;
+
+    @CommandLine.ArgGroup(exclusive = false, order = Integer.MAX_VALUE,
             heading = "Time-based feature history options:%n")
     protected ValidityOptions validityOptions;
 
@@ -145,8 +149,14 @@ public abstract class ExportController implements Command {
         FeatureStatistics statistics = new FeatureStatistics(databaseAdapter);
         AtomicLong counter = new AtomicLong();
 
-        try (ExportQueryHelper queryHelper = ExportQueryHelper.of(tiling, query, databaseAdapter)) {
+        try (ExportQueryHelper queryHelper = ExportQueryHelper.of(tiling, query,
+                exportOptions.getIdList().orElse(null), databaseAdapter)) {
             if (queryHelper.isUseTiling()) {
+                if (!queryHelper.hasTiles()) {
+                    logger.info("No matching features found for tiling.");
+                    return shouldRun;
+                }
+
                 logger.info("Processing {} tile(s) based on provided tiling scheme.",
                         queryHelper.getTileMatrix().size());
             }
@@ -316,6 +326,10 @@ public abstract class ExportController implements Command {
                         .setExportAppearances(queryOptions.getAppearanceOptions().isProcessAppearances())
                         .setThemes(queryOptions.getAppearanceOptions().getThemes());
             }
+        }
+
+        if (idListOptions != null) {
+            exportOptions.setIdList(idListOptions.getIdList());
         }
 
         if (numberOfTextureBuckets != null) {

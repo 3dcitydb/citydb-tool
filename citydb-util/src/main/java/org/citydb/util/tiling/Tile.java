@@ -9,6 +9,7 @@ import org.citydb.database.adapter.DatabaseAdapter;
 import org.citydb.database.geometry.GeometryException;
 import org.citydb.database.srs.SpatialReference;
 import org.citydb.database.srs.SrsException;
+import org.citydb.model.geometry.Coordinate;
 import org.citydb.model.geometry.Envelope;
 import org.citydb.model.geometry.Point;
 
@@ -18,12 +19,17 @@ public class Tile {
     private final Envelope extent;
     private final int column;
     private final int row;
+    private final boolean includeLeftEdge;
+    private final boolean includeBottomEdge;
     private final DatabaseAdapter adapter;
 
-    Tile(Envelope extent, int column, int row, DatabaseAdapter adapter) {
+    Tile(Envelope extent, int column, int row, boolean includeLeftEdge, boolean includeBottomEdge,
+         DatabaseAdapter adapter) {
         this.extent = extent;
         this.column = column;
         this.row = row;
+        this.includeLeftEdge = includeLeftEdge;
+        this.includeBottomEdge = includeBottomEdge;
         this.adapter = adapter;
     }
 
@@ -57,9 +63,18 @@ public class Tile {
                 throw new TilingException("Failed to transform the point geometry to the database SRS.", e);
             }
 
-            return extent.isOnTile(point.getCoordinate());
+            return isOnTile(point.getCoordinate());
         } else {
             return false;
         }
+    }
+
+    private boolean isOnTile(Coordinate point) {
+        double minX = extent.getLowerCorner().getX();
+        double minY = extent.getLowerCorner().getY();
+        return (point.getX() > minX || (includeLeftEdge && point.getX() == minX))
+                && point.getX() <= extent.getUpperCorner().getX()
+                && (point.getY() > minY || (includeBottomEdge && point.getY() == minY))
+                && point.getY() <= extent.getUpperCorner().getY();
     }
 }
