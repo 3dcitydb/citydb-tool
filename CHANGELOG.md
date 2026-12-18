@@ -7,10 +7,8 @@
   properties, supertypes and subtypes, either on the console or as JSON. The generic attributes stored for the feature
   types can be included.
 - Added the `schema list` command for listing the feature types and data types, optionally as a tree.
-- Added the `--id`, `--id-file`, `--id-column`, `--id-delimiter` and `--id-type` options to the `export` and `delete`
-  commands for processing only the features given by a list of IDs or by a CSV or text file.
-- Added the `--id-file`, `--id-column` and `--id-delimiter` options to the `import` commands for importing only the
-  features listed in a CSV or text file.
+- Added ID lists to the `export` and `delete` commands and CSV-based ID lists to the `import` commands for processing
+  only the listed features.
 - Added API support for restricting database queries to a list of feature IDs with the new `FeatureIdTable`.
 - Added the `"propertyOptions"` export configuration for excluding properties per feature type and for renaming
   generic attributes. Rules defined for a feature type apply to its subtypes, and wildcards are supported.
