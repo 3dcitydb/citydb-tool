@@ -20,6 +20,8 @@
 ### Fixed
 - Fixed an issue where the LoD filter of the `export` command removed nested features without geometry, such as
   storeys, when it removed geometry elsewhere in the same feature.
+- Fixed an issue where the `export` command failed if a nested feature that is excluded by the validity settings, such
+  as a terminated subfeature, references its top-level feature.
 - Fixed an issue where surface data was lost during import when it was referenced via XLink but defined in an
   appearance excluded by the theme filter.
 - Fixed an issue where properties nested more than two levels deep were assigned to the wrong parent during import,
