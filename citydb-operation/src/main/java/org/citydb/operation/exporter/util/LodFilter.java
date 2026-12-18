@@ -5,19 +5,19 @@
 
 package org.citydb.operation.exporter.util;
 
+import org.citydb.model.feature.Feature;
+import org.citydb.model.walker.ModelWalker;
 import org.citydb.operation.exporter.options.LodMode;
 import org.citydb.operation.exporter.options.LodOptions;
 
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 
 public class LodFilter {
     private final Set<String> lods;
     private final LodMode mode;
     private final boolean enabled;
 
+    private final Set<Feature> removedFrom = Collections.newSetFromMap(new IdentityHashMap<>());
     private String targetLod;
     private boolean hasRemovedGeometry;
 
@@ -54,6 +54,32 @@ public class LodFilter {
         return hasRemovedGeometry;
     }
 
+    public void removedFrom(Feature feature) {
+        if (feature != null) {
+            removedFrom.add(feature);
+        }
+    }
+
+    boolean hasRemovedGeometry(Feature feature) {
+        if (removedFrom.isEmpty()) {
+            return false;
+        }
+
+        ModelWalker walker = new ModelWalker() {
+            @Override
+            public void visit(Feature feature) {
+                if (removedFrom.contains(feature)) {
+                    setShouldWalk(false);
+                } else {
+                    super.visit(feature);
+                }
+            }
+        };
+
+        feature.accept(walker);
+        return !walker.shouldWalk();
+    }
+
     public boolean filter(String lod) {
         if (enabled && lod != null) {
             boolean satisfied = switch (mode) {
@@ -75,5 +101,6 @@ public class LodFilter {
     public void reset() {
         targetLod = null;
         hasRemovedGeometry = false;
+        removedFrom.clear();
     }
 }

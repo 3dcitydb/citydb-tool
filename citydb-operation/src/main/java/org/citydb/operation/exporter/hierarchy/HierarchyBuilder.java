@@ -195,8 +195,8 @@ public class HierarchyBuilder {
         Set<Long> appearanceIds = new HashSet<>();
         Set<Long> implicitGeometryIds = new HashSet<>();
 
-        for (List<PropertyStub> propertyStubs : this.propertyStubs.values()) {
-            Iterator<PropertyStub> iterator = propertyStubs.iterator();
+        for (Map.Entry<Long, List<PropertyStub>> entry : this.propertyStubs.entrySet()) {
+            Iterator<PropertyStub> iterator = entry.getValue().iterator();
             while (iterator.hasNext()) {
                 PropertyStub propertyStub = iterator.next();
                 if (propertyStub.getGeometryId() != null) {
@@ -204,6 +204,7 @@ public class HierarchyBuilder {
                         geometryIds.add(propertyStub.getGeometryId());
                     } else {
                         iterator.remove();
+                        lodFilter.removedFrom(hierarchy.getFeature(entry.getKey()));
                     }
                 }
 
@@ -220,6 +221,7 @@ public class HierarchyBuilder {
                         implicitGeometryIds.add(propertyStub.getImplicitGeometryId());
                     } else {
                         iterator.remove();
+                        lodFilter.removedFrom(hierarchy.getFeature(entry.getKey()));
                     }
                 }
             }

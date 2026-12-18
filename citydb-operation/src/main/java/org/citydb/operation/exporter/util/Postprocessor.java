@@ -89,7 +89,9 @@ public class Postprocessor {
             @Override
             public void visit(FeatureProperty property) {
                 Feature child = property.getObject().orElse(null);
-                if (child != null && hasEmptyGeometry(child)) {
+                if (child != null
+                        && hasEmptyGeometry(child)
+                        && helper.getLodFilter().hasRemovedGeometry(child)) {
                     property.removeFromParent();
                     child.getObjectId().ifPresent(featureIds::add);
                 } else {
