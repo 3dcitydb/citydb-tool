@@ -247,6 +247,7 @@ public class WKTParser {
             case ',' -> COMMA;
             case ';' -> SEMICOLON;
             case '=' -> EQUAL_SIGN;
+            case StreamTokenizer.TT_EOF -> throw new GeometryException("Unexpected end of WKT.");
             default -> throw new GeometryException("Unsupported WKT token '" + Character.toString(type) + "'.");
         };
     }

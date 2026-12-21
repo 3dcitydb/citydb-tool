@@ -36,6 +36,8 @@
 - Fixed an issue where exports with `--tile-dimension` failed if the auto-computed tiling extent has no width or height.
 - Fixed an issue where tiled exports without a tiling extent failed if no features match the query.
 - Fixed an issue where tiled exports were empty for coordinate reference systems with north as the first axis.
+- Fixed an issue where the WKT parser reported an unsupported token with an unreadable character instead of an
+  unexpected end of text for incomplete WKT input.
 
 ## [2.0.0] - 2026-12-09
 

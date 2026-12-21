@@ -77,6 +77,13 @@ class WKTTest {
     }
 
     @Test
+    void failsOnIncompleteText() {
+        GeometryException e = assertThrows(GeometryException.class, () -> parser.parse("MULTIPOINT ((1 2)"));
+        assertEquals("Unexpected end of WKT.", e.getMessage());
+        assertThrows(GeometryException.class, () -> parser.parse("POINT"));
+    }
+
+    @Test
     void writesEnvelopeAsPolygon() throws GeometryException {
         Envelope envelope = Envelope.of(Coordinate.of(0, 0, 0), Coordinate.of(1, 1, 1));
         assertEquals(writer.write(envelope.convertToPolygon()), writer.write(envelope));

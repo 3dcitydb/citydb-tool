@@ -19,6 +19,7 @@ import org.citydb.sqlbuilder.schema.Table;
 import org.citydb.sqlbuilder.schema.WildcardColumn;
 
 import java.sql.*;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
@@ -56,19 +57,7 @@ public abstract class SqlHelper {
                 Object value = placeholders.get(i).getValue()
                         .orElseThrow(() -> new SQLException("The placeholder at index " + index + " lacks a value."));
 
-                switch (value) {
-                    case Boolean booleanValue -> stmt.setInt(index, booleanValue ? 1 : 0);
-                    case String stringValue -> stmt.setString(index, stringValue);
-                    case Double doubleValue -> stmt.setDouble(index, doubleValue);
-                    case Long longValue -> stmt.setLong(index, longValue);
-                    case Integer intValue -> stmt.setInt(index, intValue);
-                    case Number number -> stmt.setDouble(index, number.doubleValue());
-                    case Date date -> stmt.setDate(index, date);
-                    case Timestamp timestamp -> stmt.setTimestamp(index, timestamp);
-                    case SpatialObject object -> prepareStatement(index, object, stmt);
-                    default -> throw new SQLException("A placeholder value of type " + value.getClass().getName() +
-                            " is not supported.");
-                }
+                setValue(stmt, index, value);
             }
 
             if (options.getFetchSize().isPresent()) {
@@ -83,6 +72,24 @@ public abstract class SqlHelper {
         } catch (SQLException e) {
             stmt.close();
             throw e;
+        }
+    }
+
+    public void setValue(PreparedStatement stmt, int index, Object value) throws SQLException {
+        switch (value) {
+            case null -> stmt.setNull(index, Types.NULL);
+            case Boolean booleanValue -> stmt.setInt(index, booleanValue ? 1 : 0);
+            case String stringValue -> stmt.setString(index, stringValue);
+            case Double doubleValue -> stmt.setDouble(index, doubleValue);
+            case Long longValue -> stmt.setLong(index, longValue);
+            case Integer intValue -> stmt.setInt(index, intValue);
+            case Number number -> stmt.setDouble(index, number.doubleValue());
+            case Date date -> stmt.setDate(index, date);
+            case Timestamp timestamp -> stmt.setTimestamp(index, timestamp);
+            case OffsetDateTime timestamp -> stmt.setObject(index, timestamp, Types.TIMESTAMP_WITH_TIMEZONE);
+            case SpatialObject object -> prepareStatement(index, object, stmt);
+            default -> throw new SQLException("A placeholder value of type " + value.getClass().getName() +
+                    " is not supported.");
         }
     }
 
