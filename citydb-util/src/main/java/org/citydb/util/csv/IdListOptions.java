@@ -5,19 +5,15 @@
 
 package org.citydb.util.csv;
 
-import org.apache.commons.csv.CSVFormat;
-
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Optional;
-import java.util.function.Consumer;
 
 public class IdListOptions {
-    public static final String DEFAULT_DELIMITER = ",";
-    public static final String DEFAULT_QUOTE_CHARACTER = "\"";
-    public static final String DEFAULT_COMMENT_MARKER = "#";
-    public static final String DEFAULT_ENCODING = StandardCharsets.UTF_8.name();
+    public static final String DEFAULT_DELIMITER = CsvOptions.DEFAULT_DELIMITER;
+    public static final String DEFAULT_QUOTE_CHARACTER = CsvOptions.DEFAULT_QUOTE_CHARACTER;
+    public static final String DEFAULT_COMMENT_MARKER = CsvOptions.DEFAULT_COMMENT_MARKER;
+    public static final String DEFAULT_ENCODING = CsvOptions.DEFAULT_ENCODING;
 
     private Integer columnIndex;
     private String columnName;
@@ -114,29 +110,13 @@ public class IdListOptions {
         return IdListReader.of(file, this);
     }
 
-    public int preview(Path file, Consumer<String> consumer) throws IdListException, IOException {
-        return IdListPreviewer.newInstance().preview(file, this, consumer);
-    }
-
-    public int preview(Path file, Consumer<String> consumer, int numberOfRecords) throws IdListException, IOException {
-        return IdListPreviewer.newInstance().preview(file, this, consumer, numberOfRecords);
-    }
-
-    CSVFormat toCSVFormat() {
-        CSVFormat.Builder builder = CSVFormat.DEFAULT.builder()
-                .setDelimiter(getDelimiter())
-                .setQuote(getQuote().charAt(0))
-                .setEscape(getEscape().map(escape -> escape.charAt(0)).orElse(null))
-                .setCommentMarker(getCommentMarker().charAt(0))
-                .setIgnoreEmptyLines(true)
-                .setIgnoreSurroundingSpaces(true)
-                .setAllowMissingColumnNames(true);
-
-        if (requiresHeader()) {
-            builder.setHeader()
-                    .setSkipHeaderRecord(true);
-        }
-
-        return builder.get();
+    CsvOptions toCsvOptions() {
+        return CsvOptions.newInstance()
+                .setDelimiter(delimiter)
+                .setQuote(quote)
+                .setEscape(escape)
+                .setCommentMarker(commentMarker)
+                .setHeader(requiresHeader())
+                .setEncoding(encoding);
     }
 }

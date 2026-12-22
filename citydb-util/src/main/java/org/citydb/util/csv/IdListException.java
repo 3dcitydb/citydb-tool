@@ -5,7 +5,7 @@
 
 package org.citydb.util.csv;
 
-public class IdListException extends Exception {
+public class IdListException extends CsvException {
 
     public IdListException() {
     }

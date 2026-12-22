@@ -68,15 +68,6 @@ class IdListReaderTest {
     }
 
     @Test
-    void previewSkipsByteOrderMark() throws Exception {
-        List<String> lines = new ArrayList<>();
-        Path file = write("\uFEFFgmlid\nB1\n", StandardCharsets.UTF_8);
-        assertEquals(1, column("gmlid").preview(file, lines::add));
-        assertTrue(lines.getFirst().contains(">0<"), lines.getFirst());
-        assertTrue(lines.stream().noneMatch(line -> line.contains("\uFEFF")));
-    }
-
-    @Test
     void trimsValuesAndSkipsBlankOnes() throws Exception {
         assertEquals(List.of("B1", "B2"), read("  B1 \n\n   \n# comment\n\"\"\n\tB2\n  ", column(0)));
         assertEquals(List.of("B1", "B2"), read("1,B1\n2,\n3,  \n \n4,\" \"\n5,B2\n", column(1)));
