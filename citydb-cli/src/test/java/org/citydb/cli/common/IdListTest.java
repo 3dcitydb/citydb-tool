@@ -51,7 +51,7 @@ class IdListTest {
         assertEquals(";", options.getDelimiter());
         assertEquals("'", options.getQuote());
         assertEquals("/", options.getEscape().orElseThrow());
-        assertEquals("%", options.getCommentMarker());
+        assertEquals("%", options.getCommentMarker().orElseThrow());
         assertEquals("UTF-16", options.getEncoding());
         assertTrue(options.hasHeader());
     }

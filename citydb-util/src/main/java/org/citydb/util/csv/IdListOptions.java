@@ -12,7 +12,6 @@ import java.util.Optional;
 public class IdListOptions {
     public static final String DEFAULT_DELIMITER = CsvOptions.DEFAULT_DELIMITER;
     public static final String DEFAULT_QUOTE_CHARACTER = CsvOptions.DEFAULT_QUOTE_CHARACTER;
-    public static final String DEFAULT_COMMENT_MARKER = CsvOptions.DEFAULT_COMMENT_MARKER;
     public static final String DEFAULT_ENCODING = CsvOptions.DEFAULT_ENCODING;
 
     private Integer columnIndex;
@@ -75,8 +74,8 @@ public class IdListOptions {
         return this;
     }
 
-    public String getCommentMarker() {
-        return commentMarker != null && !commentMarker.isEmpty() ? commentMarker : DEFAULT_COMMENT_MARKER;
+    public Optional<String> getCommentMarker() {
+        return Optional.ofNullable(commentMarker != null && !commentMarker.isEmpty() ? commentMarker : null);
     }
 
     public IdListOptions setCommentMarker(String commentMarker) {

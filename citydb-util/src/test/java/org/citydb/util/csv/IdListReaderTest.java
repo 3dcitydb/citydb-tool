@@ -69,8 +69,15 @@ class IdListReaderTest {
 
     @Test
     void trimsValuesAndSkipsBlankOnes() throws Exception {
-        assertEquals(List.of("B1", "B2"), read("  B1 \n\n   \n# comment\n\"\"\n\tB2\n  ", column(0)));
+        assertEquals(List.of("B1", "B2"), read("  B1 \n\n   \n# comment\n\"\"\n\tB2\n  ",
+                column(0).setCommentMarker("#")));
         assertEquals(List.of("B1", "B2"), read("1,B1\n2,\n3,  \n \n4,\" \"\n5,B2\n", column(1)));
+    }
+
+    @Test
+    void readsLinesStartingWithHashWithoutCommentMarker() throws Exception {
+        assertEquals(List.of("#B1", "B2"), read("#B1\nB2\n", column(0)));
+        assertEquals(List.of("B2"), read("#B1\nB2\n", column(0).setCommentMarker("#")));
     }
 
     @Test
@@ -82,7 +89,8 @@ class IdListReaderTest {
 
     @Test
     void keepsLineNumberOfCurrentId() throws Exception {
-        try (IdListReader reader = column(0).parse(write("B1\n\n# comment\nB2\n \nB3", StandardCharsets.UTF_8))) {
+        try (IdListReader reader = column(0).setCommentMarker("#")
+                .parse(write("B1\n\n# comment\nB2\n \nB3", StandardCharsets.UTF_8))) {
             assertTrue(reader.hasNext());
             assertEquals(0, reader.getCurrentLineNumber());
             assertEquals("B1", reader.nextId());

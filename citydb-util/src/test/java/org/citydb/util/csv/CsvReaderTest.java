@@ -24,7 +24,7 @@ class CsvReaderTest {
     @Test
     void readsWholeRowsWithLineNumbers() throws Exception {
         try (CsvReader reader = CsvReader.of(write("\uFEFFid,a,b\nB1,x,\n\n# comment\n   \nB2,\"y,1\",z\n"),
-                CsvOptions.newInstance())) {
+                CsvOptions.newInstance().setCommentMarker("#"))) {
             assertEquals(List.of("id", "a", "b"), reader.getHeader());
             CsvReader.Row row = reader.next();
             assertEquals(List.of("B1", "x", ""), row.values());

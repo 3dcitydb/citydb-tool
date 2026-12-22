@@ -13,7 +13,6 @@ import java.util.Optional;
 public class CsvOptions {
     public static final String DEFAULT_DELIMITER = ",";
     public static final String DEFAULT_QUOTE_CHARACTER = "\"";
-    public static final String DEFAULT_COMMENT_MARKER = "#";
     public static final String DEFAULT_ENCODING = StandardCharsets.UTF_8.name();
 
     private String delimiter;
@@ -54,8 +53,8 @@ public class CsvOptions {
         return this;
     }
 
-    public String getCommentMarker() {
-        return commentMarker != null && !commentMarker.isEmpty() ? commentMarker : DEFAULT_COMMENT_MARKER;
+    public Optional<String> getCommentMarker() {
+        return Optional.ofNullable(commentMarker != null && !commentMarker.isEmpty() ? commentMarker : null);
     }
 
     public CsvOptions setCommentMarker(String commentMarker) {
@@ -86,7 +85,7 @@ public class CsvOptions {
                 .setDelimiter(getDelimiter())
                 .setQuote(getQuote().charAt(0))
                 .setEscape(getEscape().map(escape -> escape.charAt(0)).orElse(null))
-                .setCommentMarker(getCommentMarker().charAt(0))
+                .setCommentMarker(getCommentMarker().map(marker -> marker.charAt(0)).orElse(null))
                 .setIgnoreEmptyLines(true)
                 .setIgnoreSurroundingSpaces(true)
                 .setAllowMissingColumnNames(true);
