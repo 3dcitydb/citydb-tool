@@ -232,9 +232,10 @@ public class FilterTextWriter {
         public void visit(PropertyRef propertyRef) {
             buildSign(propertyRef);
 
+            String localName = propertyRef.getName().getLocalName().replace(".", "\\.");
             String name = propertyRef.getName().getPrefix()
-                    .map(prefix -> prefix + ":" + propertyRef.getName().getLocalName())
-                    .orElse(propertyRef.getName().getLocalName());
+                    .map(prefix -> prefix + ":" + localName)
+                    .orElse(localName);
             if (TextToken.of(name) == TextToken.UNDEFINED) {
                 builder.append(name);
             } else {

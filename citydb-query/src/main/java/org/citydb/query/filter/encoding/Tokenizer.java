@@ -131,12 +131,22 @@ public class Tokenizer {
     private String normalizeQuotes(String text) {
         StringBuilder normalized = new StringBuilder(text.length());
         boolean inString = false;
+        boolean inIdentifier = false;
 
         for (int i = 0; i < text.length(); i++) {
             char character = text.charAt(i);
-            if (!inString) {
+            if (inIdentifier) {
+                normalized.append(character);
+                if (character == '\\' && i + 1 < text.length()) {
+                    char next = text.charAt(++i);
+                    normalized.append(next == '.' ? "\\." : next);
+                } else {
+                    inIdentifier = character != '"';
+                }
+            } else if (!inString) {
                 normalized.append(character);
                 inString = character == '\'';
+                inIdentifier = character == '"';
             } else if (character == '\\') {
                 if (i + 1 < text.length() && isEscapedCharacter(text.charAt(i + 1))) {
                     normalized.append(character).append(text.charAt(++i));

@@ -12,6 +12,7 @@
 - Added API support for restricting database queries to a list of feature IDs with the new `FeatureIdTable`.
 - Added the `"propertyOptions"` export configuration for excluding properties per feature type and for renaming
   generic attributes. Rules defined for a feature type apply to its subtypes, and wildcards are supported.
+- Added support for property names containing a dot in filter expressions. The dot must be escaped as `\.`.
 
 ### Changed
 - The `--id` option of the `import` commands no longer discards the other filter options of a configuration file but is

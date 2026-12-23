@@ -24,6 +24,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class FilterTextBuilder {
+    private static final Pattern STEP_SEPARATOR = Pattern.compile("(?<!\\\\)\\.");
     private final WKTParser wktParser = new WKTParser();
     private final PropertyResolver propertyResolver;
     private final Deque<PropertyRef> steps = new ArrayDeque<>();
@@ -393,7 +394,7 @@ public class FilterTextBuilder {
     }
 
     private PropertyRef buildPropertyRef(Node node) throws FilterParseException {
-        String[] properties = node.getToken().getValue().split("\\.");
+        String[] properties = STEP_SEPARATOR.split(node.getToken().getValue());
         if (properties.length > 0) {
             PropertyRef propertyRef = buildPropertyRef(properties[0]);
             PropertyRef child = propertyRef;
@@ -435,7 +436,7 @@ public class FilterTextBuilder {
 
     private PropertyRef buildPropertyRef(String identifier) throws FilterParseException {
         if (!identifier.isEmpty()) {
-            return PropertyRef.of(identifier);
+            return PropertyRef.of(identifier.replace("\\.", "."));
         } else {
             throw new FilterParseException("Invalid empty property name.");
         }
