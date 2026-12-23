@@ -115,6 +115,7 @@ public class InputFiles {
                 : "regex:.*";
 
         for (String pathOrGlobPattern : pathsOrGlobPatterns) {
+            int first = inputFiles.size();
             LinkedList<String> elements = parse(pathOrGlobPattern);
             Path path = Paths.get(elements.pop());
 
@@ -157,6 +158,9 @@ public class InputFiles {
                             }
                         });
             }
+
+            // the order of the file system is not defined
+            inputFiles.subList(first, inputFiles.size()).sort(Comparator.comparing(InputFile::getContentFile));
         }
 
         return inputFiles;

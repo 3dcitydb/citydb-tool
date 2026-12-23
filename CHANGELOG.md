@@ -17,6 +17,7 @@
 ### Changed
 - The `--id` option of the `import` commands no longer discards the other filter options of a configuration file but is
   combined with them.
+- Input files found in a directory, with a glob pattern or in a ZIP file are now processed in alphabetical order.
 
 ### Fixed
 - Fixed an issue where the LoD filter of the `export` command removed nested features without geometry, such as
