@@ -51,4 +51,6 @@ public interface FilterVisitor {
     void visit(SqlExpression expression);
 
     void visit(TimestampLiteral literal);
+
+    void visit(ValueRef valueRef);
 }

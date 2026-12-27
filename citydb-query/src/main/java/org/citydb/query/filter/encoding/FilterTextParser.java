@@ -105,6 +105,10 @@ public class FilterTextParser {
 
     private Node readStepPredicate(Node identifier, Tokenizer tokenizer) throws FilterParseException {
         if (tokenizer.lookAhead().getType() == TextToken.L_BRACKET) {
+            if (identifier.getType() == NodeType.VALUE_REF) {
+                throw new FilterParseException("'" + identifier.getToken() + "' cannot have a condition.");
+            }
+
             tokenizer.nextToken();
             Node predicate = readBooleanExpression(tokenizer);
             require(tokenizer.nextToken(), TextToken.R_BRACKET, "Failed to parse property step predicate.");

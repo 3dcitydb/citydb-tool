@@ -248,6 +248,18 @@ public class FilterJSONWriter {
             jsonWriter.writeEndObject();
         }
 
+        @Override
+        public void visit(ValueRef valueRef) {
+            if (valueRef.getSign() == Sign.MINUS) {
+                negate(valueRef);
+            } else {
+                jsonWriter.writeStartObject();
+                jsonWriter.writeName(JSONToken.PROPERTY.value());
+                jsonWriter.writeString(textWriter.write(valueRef));
+                jsonWriter.writeEndObject();
+            }
+        }
+
         private void startOp(String operation) {
             jsonWriter.writeStartObject();
             jsonWriter.writeName(JSONToken.OP.value());

@@ -28,6 +28,7 @@ public enum TextToken {
     ASTERISK("*"),
     PERCENT("%"),
     CARET("^"),
+    AT("@"),
     DIV("DIV"),
     TRUE("TRUE"),
     FALSE("FALSE"),

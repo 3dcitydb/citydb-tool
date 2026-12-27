@@ -24,6 +24,7 @@ import java.util.function.Supplier;
 
 public class BuildResult {
     private final PropertyRef propertyRef;
+    private String name;
     private SqlContext context;
     private Expression expression;
     private Type type;
@@ -78,6 +79,12 @@ public class BuildResult {
         return new BuildResult(propertyRef, null, Type.UNDEFINED);
     }
 
+    static BuildResult of(String name, SqlContext context) {
+        BuildResult result = new BuildResult(null, null, Type.UNDEFINED);
+        result.name = name;
+        return result.update(context);
+    }
+
     boolean isSetPropertyRef() {
         return propertyRef != null;
     }
@@ -102,17 +109,27 @@ public class BuildResult {
         return type != null ? type : Type.UNDEFINED;
     }
 
+    void requireValue() throws QueryBuildException {
+        if (!isSetExpression()) {
+            throw noValue();
+        }
+    }
+
     void requireType(Type type, Supplier<String> message) throws QueryBuildException {
         requireType(EnumSet.of(type), message);
     }
 
     void requireType(EnumSet<Type> types, Supplier<String> message) throws QueryBuildException {
         if (type == Type.UNDEFINED && !types.contains(Type.UNDEFINED)) {
-            throw new QueryBuildException("'" + getName() + "' has no value. Use a nested property or a type cast " +
-                    "for generic attributes.");
+            throw noValue();
         } else if (!types.contains(type)) {
             throw new QueryBuildException(message.get());
         }
+    }
+
+    private QueryBuildException noValue() {
+        return new QueryBuildException("'" + getName() + "' has no value. Use a nested property or a type cast " +
+                "for generic attributes.");
     }
 
     BuildResult update(SqlContext context) {
@@ -221,6 +238,8 @@ public class BuildResult {
     private String getName() {
         if (propertyRef != null) {
             return propertyRef.last().getName().toString();
+        } else if (name != null) {
+            return name;
         } else if (context != null) {
             return context.getName().toString();
         } else if (expression instanceof Placeholder placeholder

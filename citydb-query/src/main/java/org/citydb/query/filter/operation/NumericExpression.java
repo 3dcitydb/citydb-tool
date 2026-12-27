@@ -10,9 +10,10 @@ import org.citydb.query.filter.common.Sign;
 import org.citydb.query.filter.function.Function;
 import org.citydb.query.filter.literal.NumericLiteral;
 import org.citydb.query.filter.literal.PropertyRef;
+import org.citydb.query.filter.literal.ValueRef;
 
 public sealed interface NumericExpression extends Expression
-        permits Function, NumericLiteral, PropertyRef, ArithmeticExpression {
+        permits Function, NumericLiteral, PropertyRef, ValueRef, ArithmeticExpression {
 
     Sign getSign();
 

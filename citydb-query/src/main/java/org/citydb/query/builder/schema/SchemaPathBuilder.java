@@ -12,6 +12,7 @@ import org.citydb.model.common.Namespaces;
 import org.citydb.model.common.PrefixedName;
 import org.citydb.query.builder.common.TypeCast;
 import org.citydb.query.filter.literal.PropertyRef;
+import org.citydb.query.filter.literal.ValueRef;
 
 import java.util.Map;
 import java.util.Objects;
@@ -63,6 +64,25 @@ public class SchemaPathBuilder {
             parent = Node.of(parent.getSchemaObject());
             return buildPath(propertyRef, appendTarget(parent, propertyRef), resolveValue);
         }
+    }
+
+    public Node build(ValueRef valueRef, Node step) throws SchemaPathException {
+        if (valueRef.getTypeCast().isPresent()) {
+            if (step.getSchemaObject() instanceof GenericAttribute attribute) {
+                step = Node.of(GenericAttribute.of(attribute.getName(), getDataType(valueRef.getTypeCast().get())));
+            } else {
+                throw new SchemaPathException("Type casts are only allowed for generic attributes " +
+                        "but not for " + step + ".");
+            }
+        }
+
+        SchemaObject object = step.getSchemaObject();
+        if ((object instanceof FeatureType ? object : getTarget(step)) instanceof FeatureType featureType) {
+            throw new SchemaPathException("'@' requires a condition on an attribute, but " +
+                    schemaMapping.getPrefixedName(featureType.getName()) + " is a feature type.");
+        }
+
+        return buildPath(null, Node.of(object), true);
     }
 
     private Node buildPath(PropertyRef propertyRef, Node parent, boolean resolveValue) throws SchemaPathException {
@@ -158,12 +178,7 @@ public class SchemaPathBuilder {
                     && (table == Table.FEATURE || table == Table.PROPERTY)) {
                 GenericAttribute attribute = GenericAttribute.of(name);
                 if (propertyRef.getTypeCast().isPresent()) {
-                    attribute.setType(propertyRef.getTypeCast()
-                            .map(TypeCast::of)
-                            .map(typeCast -> typeCast.getType().getName())
-                            .map(schemaMapping::getDataType)
-                            .orElseThrow(() -> new SchemaPathException("Type cast '::" +
-                                    propertyRef.getTypeCast().get() + "' is not supported.")));
+                    attribute.setType(getDataType(propertyRef.getTypeCast().get()));
                 }
 
                 return Node.of(attribute);
@@ -217,6 +232,15 @@ public class SchemaPathBuilder {
         }
 
         return type != DataType.UNDEFINED ? type : null;
+    }
+
+    private DataType getDataType(String identifier) throws SchemaPathException {
+        TypeCast typeCast = TypeCast.of(identifier);
+        if (typeCast == null) {
+            throw new SchemaPathException("Type cast '::" + identifier + "' is not supported.");
+        }
+
+        return schemaMapping.getDataType(typeCast.getType().getName());
     }
 
     private Name getName(PropertyRef propertyRef) throws SchemaPathException {

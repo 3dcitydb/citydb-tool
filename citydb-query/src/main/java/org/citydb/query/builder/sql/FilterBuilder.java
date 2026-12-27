@@ -98,6 +98,9 @@ public class FilterBuilder {
 
                 yield propertyResult;
             }
+            case ValueRef valueRef -> BuildResult.of(
+                    helper.getSchemaMapping().getPrefixedName(context.getName()),
+                    helper.getContextBuilder().build(valueRef, select, SqlContext.isolatedOf(context), joinType));
             case null -> throw new QueryBuildException("Unsupported filter expression.");
         };
 

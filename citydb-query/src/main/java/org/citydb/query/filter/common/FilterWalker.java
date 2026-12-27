@@ -140,4 +140,9 @@ public abstract class FilterWalker implements FilterVisitor {
     public void visit(TimestampLiteral literal) {
         visit((Expression) literal);
     }
+
+    @Override
+    public void visit(ValueRef valueRef) {
+        visit((Expression) valueRef);
+    }
 }

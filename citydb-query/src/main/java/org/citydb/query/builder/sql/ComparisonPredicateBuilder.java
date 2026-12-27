@@ -177,6 +177,7 @@ public class ComparisonPredicateBuilder {
                 return BuildResult.of(null, operand);
             }
         } else {
+            operand.requireValue();
             return BuildResult.of(Operators.isNull(operand.getExpression(), negate), operand);
         }
     }

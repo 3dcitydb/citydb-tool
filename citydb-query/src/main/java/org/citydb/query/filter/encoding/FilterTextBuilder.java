@@ -55,6 +55,7 @@ public class FilterTextBuilder {
             case GEOMETRY_LITERAL -> buildGeometryLiteral(node);
             case IDENTIFIER -> buildIdentifier(node);
             case PROPERTY_REF -> buildProperty(node);
+            case VALUE_REF -> buildValueRef(node);
             case SYNTAX -> throw new FilterParseException("Unsupported node type '" + node.getType() + "'.");
             default -> null;
         };
@@ -377,7 +378,7 @@ public class FilterTextBuilder {
     }
 
     private Expression buildProperty(Node node) throws FilterParseException {
-        PropertyRef propertyRef = buildPropertyRef(node);
+        PropertyRef propertyRef = buildPropertyRef(node, true);
         Expression expression = propertyResolver != null
                 ? propertyResolver.resolve(propertyRef, steps.peek()).orElse(propertyRef)
                 : propertyRef;
@@ -393,8 +394,25 @@ public class FilterTextBuilder {
         return expression;
     }
 
-    private PropertyRef buildPropertyRef(Node node) throws FilterParseException {
-        String[] properties = STEP_SEPARATOR.split(node.getToken().getValue());
+    private ValueRef buildValueRef(Node node) throws FilterParseException {
+        if (steps.isEmpty()) {
+            throw new FilterParseException("'@' is only allowed at the start of a path within a condition.");
+        }
+
+        String value = node.getToken().getValue();
+        Matcher separator = STEP_SEPARATOR.matcher(value);
+        if (separator.find()) {
+            throw new FilterParseException("'" + value.substring(0, separator.start()) + "' cannot be " +
+                    "continued with '" + value.substring(separator.start()) + "'.");
+        }
+
+        return buildSign(value.startsWith("@::")
+                ? ValueRef.of(value.substring(3))
+                : ValueRef.newInstance(), node);
+    }
+
+    private PropertyRef buildPropertyRef(Node node, boolean isPathStart) throws FilterParseException {
+        String[] properties = getProperties(node, isPathStart);
         if (properties.length > 0) {
             PropertyRef propertyRef = buildPropertyRef(properties[0]);
             PropertyRef child = propertyRef;
@@ -420,7 +438,7 @@ public class FilterTextBuilder {
                 if (filter instanceof Predicate predicate) {
                     child.filter(predicate);
                     if (node.getChildren().size() == 2) {
-                        child.child(buildPropertyRef(node.getChildren().get(1)));
+                        child.child(buildPropertyRef(node.getChildren().get(1), false));
                     }
                 } else {
                     throw new FilterParseException("Failed to parse predicate of property '" +
@@ -432,6 +450,27 @@ public class FilterTextBuilder {
         } else {
             throw new FilterParseException("Invalid property name '" + node.getToken() + "'.");
         }
+    }
+
+    private String[] getProperties(Node node, boolean isPathStart) throws FilterParseException {
+        String path = node.getToken().getValue();
+        if (node.getToken().getType() == TextToken.DOUBLE_QUOTE) {
+            return STEP_SEPARATOR.split(path);
+        }
+
+        // names in a step condition are relative to the step, so "@.name" is the same as "name"
+        if (isPathStart && !steps.isEmpty() && path.startsWith("@.")) {
+            path = path.substring(2);
+        }
+
+        String[] properties = STEP_SEPARATOR.split(path);
+        for (String property : properties) {
+            if (property.equals("@") || property.startsWith("@::")) {
+                throw new FilterParseException("'@' is only allowed at the start of a path within a condition.");
+            }
+        }
+
+        return properties;
     }
 
     private PropertyRef buildPropertyRef(String identifier) throws FilterParseException {

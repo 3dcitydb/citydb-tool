@@ -10,12 +10,13 @@ import org.citydb.query.filter.literal.BBoxLiteral;
 import org.citydb.query.filter.literal.GeometryCollectionLiteral;
 import org.citydb.query.filter.literal.GeometryLiteral;
 import org.citydb.query.filter.literal.PropertyRef;
+import org.citydb.query.filter.literal.ValueRef;
 import org.citydb.query.filter.operation.BinarySpatialPredicate;
 import org.citydb.query.filter.operation.DWithin;
 import org.citydb.query.filter.operation.Operators;
 
 public sealed interface GeometryExpression extends Argument
-        permits Function, BBoxLiteral, GeometryCollectionLiteral, GeometryLiteral, PropertyRef {
+        permits Function, BBoxLiteral, GeometryCollectionLiteral, GeometryLiteral, PropertyRef, ValueRef {
 
     default BinarySpatialPredicate intersects(GeometryExpression operand) {
         return Operators.intersects(this, operand);

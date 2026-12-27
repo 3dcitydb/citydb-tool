@@ -87,6 +87,7 @@ class PropertyNameTest {
                 "\"gen:it's\" = 'x'",
                 "\"gen:a\\\"b\" = 'x'",
                 "\"gen:a b\\\\c\\.d\" = 'x'",
+                "\"gen:a.@\" = 'x'",
                 "my\\.ns:height = 5",
                 "\"my\\\"ns:height\" = 5",
                 "\"my\\.ns:a b\" = 5",
@@ -107,6 +108,7 @@ class PropertyNameTest {
     @Test
     void quotedNamesCanFollowConditions() throws FilterParseException {
         assertNames("gen:a[1].\"gen:my name.gen:b\"", "gen:a", "gen:my name", "gen:b");
+        assertNames("gen:a[1].\"@\"", "gen:a", "@");
         assertThrows(FilterParseException.class, () -> names("gen:a[1]."));
         assertThrows(FilterParseException.class, () -> names("gen:a[1]\"gen:b\""));
     }

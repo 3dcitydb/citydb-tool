@@ -15,6 +15,7 @@ public enum NodeType {
     GEOMETRY_LITERAL,
     IDENTIFIER,
     PROPERTY_REF,
+    VALUE_REF,
     ARITHMETIC_EXPRESSION,
     BOOLEAN_PREDICATE,
     COMPARISON_PREDICATE,
@@ -28,5 +29,5 @@ public enum NodeType {
     EMPTY;
 
     public static final EnumSet<NodeType> LITERALS = EnumSet.of(BOOLEAN_LITERAL, STRING_LITERAL, TIME_INSTANT_LITERAL,
-            PROPERTY_REF, IDENTIFIER);
+            PROPERTY_REF, VALUE_REF, IDENTIFIER);
 }

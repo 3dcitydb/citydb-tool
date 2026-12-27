@@ -13,6 +13,8 @@
 - Added the `"propertyOptions"` export configuration for excluding properties per feature type and for renaming
   generic attributes. Rules defined for a feature type apply to its subtypes, and wildcards are supported.
 - Added support for property names containing a dot in filter expressions. The dot must be escaped as `\.`.
+- Added `@` for testing the value of a property in a condition on this property in filter expressions, for example
+  `bldg:function[@ = '2000']`. For generic attributes, `@` can have a type cast such as `@::double`.
 
 ### Changed
 - The `--id` option of the `import` commands no longer discards the other filter options of a configuration file but is

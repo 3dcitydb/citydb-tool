@@ -13,6 +13,7 @@ import org.citydb.query.filter.common.FilterWalker;
 import org.citydb.query.filter.common.Predicate;
 import org.citydb.query.filter.function.FunctionName;
 import org.citydb.query.filter.literal.PropertyRef;
+import org.citydb.query.filter.literal.ValueRef;
 import org.citydb.sqlbuilder.function.Function;
 import org.citydb.sqlbuilder.function.WindowFunction;
 import org.citydb.sqlbuilder.join.Join;
@@ -52,6 +53,15 @@ public class SqlContextBuilder {
                     .build(propertyRef, context.getSchemaPath(), resolveValue), select, context, joinType);
         } catch (SchemaPathException e) {
             throw new QueryBuildException("Failed to build property reference.", e);
+        }
+    }
+
+    SqlContext build(ValueRef valueRef, Select select, SqlContext context, String joinType) throws QueryBuildException {
+        try {
+            return build(helper.getSchemaPathBuilder()
+                    .build(valueRef, context.getSchemaPath()), select, context, joinType);
+        } catch (SchemaPathException e) {
+            throw new QueryBuildException("Failed to build value reference.", e);
         }
     }
 

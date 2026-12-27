@@ -32,6 +32,9 @@ public class Node {
             return new Node(NodeType.STRING_LITERAL, token);
         } else if (token.getType() == TextToken.DOUBLE_QUOTE) {
             return new Node(NodeType.PROPERTY_REF, token);
+        } else if (token.getType() == TextToken.AT
+                || (token.getType() == TextToken.IDENTIFIER && token.getValue().startsWith("@::"))) {
+            return new Node(NodeType.VALUE_REF, token);
         } else if (token.getType() == TextToken.DATE
                 || token.getType() == TextToken.TIMESTAMP) {
             return new Node(NodeType.TIME_INSTANT_LITERAL, token);

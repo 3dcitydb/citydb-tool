@@ -285,6 +285,15 @@ public class FilterTextWriter {
                     .append("')");
         }
 
+        @Override
+        public void visit(ValueRef valueRef) {
+            buildSign(valueRef);
+            builder.append(TextToken.AT);
+            valueRef.getTypeCast().ifPresent(typeCast ->
+                    builder.append("::")
+                            .append(typeCast));
+        }
+
         private String buildPath(List<PropertyRef> steps, boolean isQuoted) {
             StringBuilder path = new StringBuilder();
             for (PropertyRef step : steps) {
@@ -320,6 +329,7 @@ public class FilterTextWriter {
             String path = buildPath(steps, false);
             return isReserved(path)
                     || isReserved(buildName(steps.getFirst(), false))
+                    || steps.stream().anyMatch(step -> buildName(step, false).equals(TextToken.AT.value()))
                     || path.chars().anyMatch(this::isSeparator);
         }
 
