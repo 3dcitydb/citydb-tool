@@ -11,8 +11,6 @@ import org.citydb.cli.importer.ImportOptions;
 import org.citydb.core.json.JsonMapping;
 import org.citydb.util.csv.IdListOptions;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -100,16 +98,18 @@ class IdListTest {
         assertFalse(idList.hasIds());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "{\"column\": 0}",
-            "{\"column\": 1.5}",
-            "{\"column\": \" \"}",
-            "{\"column\": [1]}",
-            "{\"type\": \"unknown\"}"
-    })
-    void rejectsInvalidValues(String json) {
-        assertThrows(DatabindException.class, () -> mapper.readValue(json, IdList.class));
+    @Test
+    void rejectsUnknownTypes() {
+        assertThrows(DatabindException.class, () -> mapper.readValue("{\"type\": \"unknown\"}", IdList.class));
+    }
+
+    @Test
+    void leavesInvalidColumnsToTheReader() {
+        IdList idList = mapper.readValue("{\"column\": 0}", IdList.class);
+        assertEquals(-1, idList.toIdListOptions().getColumnIndex().orElseThrow());
+
+        idList = mapper.readValue("{\"column\": 1.5}", IdList.class);
+        assertEquals("1.5", idList.toIdListOptions().getColumnName().orElseThrow());
     }
 
     @Test

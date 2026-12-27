@@ -6,7 +6,6 @@
 package org.citydb.cli.common;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonSetter;
 import org.citydb.util.csv.IdListOptions;
 import tools.jackson.databind.annotation.JsonDeserialize;
 
@@ -63,12 +62,12 @@ public class IdList {
     }
 
     public Optional<String> getColumnName() {
-        return Optional.ofNullable(column instanceof String name ? name : null);
+        return Optional.ofNullable(column != null && !(column instanceof Integer) ? column.toString() : null);
     }
 
     @JsonIgnore
     public IdList setColumnName(String columnName) {
-        setColumn(columnName);
+        column = columnName;
         return this;
     }
 
@@ -78,20 +77,8 @@ public class IdList {
 
     @JsonIgnore
     public IdList setColumnNumber(int columnNumber) {
-        setColumn(columnNumber);
+        column = columnNumber;
         return this;
-    }
-
-    @JsonSetter("column")
-    private void setColumn(Object column) {
-        if (column == null
-                || (column instanceof String name && !name.isBlank())
-                || (column instanceof Integer number && number > 0)) {
-            this.column = column;
-        } else {
-            throw new IllegalArgumentException("The ID column must be a name or a positive integer but was '" +
-                    column + "'.");
-        }
     }
 
     public IdType getType() {

@@ -15,6 +15,8 @@
 - Added `@` for testing the value of a property in a condition on this property in filter expressions.
 
 ### Changed
+- **Breaking**: The API for reading ID lists from CSV files changed: `IdList` was replaced by `IdListReader`,
+  `IdListException` by `CsvException`, and `IdListPreviewer` was removed.
 - The `--id` option of the `import` commands no longer discards the other filter options of a configuration file but is
   combined with them.
 - Input files found in a directory, with a glob pattern or in a ZIP file are now processed in alphabetical order.

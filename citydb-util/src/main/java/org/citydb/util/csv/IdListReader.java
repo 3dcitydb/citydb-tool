@@ -27,11 +27,11 @@ public class IdListReader implements AutoCloseable {
         this.columnIndex = columnIndex;
     }
 
-    public static IdListReader of(Path file, IdListOptions options) throws IdListException, IOException {
+    public static IdListReader of(Path file, IdListOptions options) throws CsvException, IOException {
         Objects.requireNonNull(file, "The input file must not be null.");
         Objects.requireNonNull(options, "The ID list options must not be null.");
 
-        CsvReader reader = createReader(file, options);
+        CsvReader reader = CsvReader.of(file, options.toCsvOptions());
         try {
             return new IdListReader(reader, getColumnIndex(reader, options), options);
         } catch (Throwable e) {
@@ -40,36 +40,18 @@ public class IdListReader implements AutoCloseable {
         }
     }
 
-    private static CsvReader createReader(Path file, IdListOptions options) throws IdListException, IOException {
-        try {
-            return CsvReader.of(file, options.toCsvOptions());
-        } catch (CsvException e) {
-            throw wrap(e);
-        }
-    }
-
-    private static int getColumnIndex(CsvReader reader, IdListOptions options) throws IdListException {
+    private static int getColumnIndex(CsvReader reader, IdListOptions options) throws CsvException {
         Integer columnIndex = options.getColumnIndex().orElse(null);
         String columnName = options.getColumnName().orElse(null);
         if (columnIndex == null && columnName == null) {
-            throw new IdListException("No column index or name provided.");
+            throw new CsvException("No column index or name provided.");
         } else if (columnIndex == null) {
-            try {
-                columnIndex = reader.getColumnIndex(columnName);
-            } catch (CsvException e) {
-                throw wrap(e);
-            }
+            columnIndex = reader.getColumnIndex(columnName);
         } else if (columnIndex < 0) {
-            throw new IdListException("The column index must be a non-negative integer but was " + columnIndex + ".");
+            throw new CsvException("The ID column must be a positive integer but was " + (columnIndex + 1) + ".");
         }
 
         return columnIndex;
-    }
-
-    private static IdListException wrap(CsvException e) {
-        return e instanceof IdListException idListException
-                ? idListException
-                : new IdListException(e.getMessage(), e);
     }
 
     public IdListOptions getOptions() {
@@ -88,7 +70,7 @@ public class IdListReader implements AutoCloseable {
         return current != null ? current.recordNumber() : 0;
     }
 
-    public boolean hasNext() throws IdListException {
+    public boolean hasNext() throws CsvException {
         if (next == null) {
             next = readNext();
         }
@@ -96,7 +78,7 @@ public class IdListReader implements AutoCloseable {
         return next != null;
     }
 
-    public String nextId() throws IdListException {
+    public String nextId() throws CsvException {
         if (!hasNext()) {
             throw new NoSuchElementException("No more IDs available.");
         }
@@ -106,39 +88,35 @@ public class IdListReader implements AutoCloseable {
         return current.id();
     }
 
-    public long nextDatabaseId() throws IdListException {
+    public long nextDatabaseId() throws CsvException {
         String id = nextId();
         try {
             return Long.parseLong(id);
         } catch (NumberFormatException e) {
-            throw new IdListException("The value '" + id + "' in line " + current.lineNumber() + " is not a valid " +
+            throw new CsvException("The value '" + id + "' in line " + current.lineNumber() + " is not a valid " +
                     "database ID, which must be an integer." + (!options.requiresHeader()
                     ? " If the file has a header line, the ID column must be given by name."
                     : ""), e);
         }
     }
 
-    private Entry readNext() throws IdListException {
-        try {
-            while (reader.hasNext()) {
-                CsvReader.Row row = reader.next();
-                if (columnIndex >= row.size()) {
-                    throw new IdListException("Line " + row.lineNumber() + " does not contain the ID column " +
-                            options.getColumnName()
-                                    .map(name -> "'" + name + "'")
-                                    .orElseGet(() -> String.valueOf(columnIndex + 1)) + ".");
-                }
-
-                String id = row.get(columnIndex).strip();
-                if (!id.isEmpty()) {
-                    return new Entry(id, row.lineNumber(), row.recordNumber());
-                }
+    private Entry readNext() throws CsvException {
+        while (reader.hasNext()) {
+            CsvReader.Row row = reader.next();
+            if (columnIndex >= row.size()) {
+                throw new CsvException("Line " + row.lineNumber() + " does not contain the ID column " +
+                        options.getColumnName()
+                                .map(name -> "'" + name + "'")
+                                .orElseGet(() -> String.valueOf(columnIndex + 1)) + ".");
             }
 
-            return null;
-        } catch (CsvException e) {
-            throw wrap(e);
+            String id = row.get(columnIndex).strip();
+            if (!id.isEmpty()) {
+                return new Entry(id, row.lineNumber(), row.recordNumber());
+            }
         }
+
+        return null;
     }
 
     @Override

@@ -11,7 +11,7 @@ import org.citydb.cli.common.IdList;
 import org.citydb.cli.common.IdType;
 import org.citydb.database.adapter.DatabaseAdapter;
 import org.citydb.query.temptable.FeatureIdTable;
-import org.citydb.util.csv.IdListException;
+import org.citydb.util.csv.CsvException;
 import org.citydb.util.csv.IdListReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -103,13 +103,13 @@ public class IdListHelper {
                 .orElse(null);
     }
 
-    private void addIds(FeatureIdTable idTable) throws IdListException, SQLException {
+    private void addIds(FeatureIdTable idTable) throws ExecutionException, SQLException {
         for (String id : idList.getIds()) {
             if (idList.getType() == IdType.DATABASE) {
                 try {
                     idTable.add(Long.parseLong(id));
                 } catch (NumberFormatException e) {
-                    throw new IdListException("A database ID must be an integer but was '" + id + "'.");
+                    throw new ExecutionException("A database ID must be an integer but was '" + id + "'.");
                 }
             } else {
                 idTable.add(id);
@@ -117,7 +117,7 @@ public class IdListHelper {
         }
     }
 
-    private String addIds(Path file, FeatureIdTable idTable) throws IdListException, IOException, SQLException {
+    private String addIds(Path file, FeatureIdTable idTable) throws CsvException, IOException, SQLException {
         String firstId = null;
 
         try (IdListReader reader = IdListReader.of(file, idList.toIdListOptions())) {

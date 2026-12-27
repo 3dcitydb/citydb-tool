@@ -117,12 +117,12 @@ class IdListReaderTest {
     @Test
     void rejectsInvalidDatabaseIds() throws Exception {
         try (IdListReader reader = column(0).parse(write("id\n1\n", StandardCharsets.UTF_8))) {
-            assertMessage(assertThrows(IdListException.class, reader::nextDatabaseId), "'id'", "line 1", "by name");
+            assertMessage(assertThrows(CsvException.class, reader::nextDatabaseId), "'id'", "line 1", "by name");
         }
 
         try (IdListReader reader = column("id").parse(write("id\n1\nB2\n", StandardCharsets.UTF_8))) {
             assertEquals(1, reader.nextDatabaseId());
-            IdListException e = assertThrows(IdListException.class, reader::nextDatabaseId);
+            CsvException e = assertThrows(CsvException.class, reader::nextDatabaseId);
             assertMessage(e, "'B2'", "line 3");
             assertFalse(e.getMessage().contains("by name"), e.getMessage());
         }
@@ -130,28 +130,31 @@ class IdListReaderTest {
 
     @Test
     void rejectsMissingColumns() {
-        assertMessage(assertThrows(IdListException.class, () -> read("no,id\n1,B1\n", column("gmlid"))),
+        assertMessage(assertThrows(CsvException.class, () -> read("no,id\n1,B1\n", column("gmlid"))),
                 "'gmlid'", "'no,id'");
-        assertMessage(assertThrows(IdListException.class, () -> read("1,B1\n\n2\n", column(1))),
+        assertMessage(assertThrows(CsvException.class, () -> read("1,B1\n\n2\n", column(1))),
                 "Line 3", "column 2");
-        assertMessage(assertThrows(IdListException.class, () -> read("no,gmlid\n1,B1\n2\n", column("gmlid"))),
+        assertMessage(assertThrows(CsvException.class, () -> read("no,gmlid\n1,B1\n2\n", column("gmlid"))),
                 "Line 3", "'gmlid'");
+        assertMessage(assertThrows(CsvException.class, () -> read("B1\n", column(-1))),
+                "positive integer but was 0");
+        assertMessage(assertThrows(CsvException.class, () -> read(",gmlid\n1,B1\n", column(" "))), "must not be blank");
     }
 
     @Test
     void rejectsInvalidFiles() {
-        assertMessage(assertThrows(IdListException.class, () -> column(0).parse(tempDir.resolve("missing.csv"))),
+        assertMessage(assertThrows(CsvException.class, () -> column(0).parse(tempDir.resolve("missing.csv"))),
                 "missing.csv", "does not exist");
-        assertMessage(assertThrows(IdListException.class, () -> read("B1\n\"B2\" x\n", column(0))), "line 2");
-        assertMessage(assertThrows(IdListException.class,
+        assertMessage(assertThrows(CsvException.class, () -> read("B1\n\"B2\" x\n", column(0))), "line 2");
+        assertMessage(assertThrows(CsvException.class,
                 () -> read("B1\nGeb\u00E4ude\n", StandardCharsets.ISO_8859_1, column(0))), "UTF-8");
     }
 
     @Test
     void rejectsInvalidSettings() {
-        assertMessage(assertThrows(IdListException.class, () -> read("B1", column(0).setDelimiter("\""))),
+        assertMessage(assertThrows(CsvException.class, () -> read("B1", column(0).setDelimiter("\""))),
                 "Invalid CSV settings");
-        assertMessage(assertThrows(IdListException.class, () -> read("B1", column(0).setEncoding("unknown"))),
+        assertMessage(assertThrows(CsvException.class, () -> read("B1", column(0).setEncoding("unknown"))),
                 "'unknown'");
     }
 
@@ -163,11 +166,11 @@ class IdListReaderTest {
         return IdListOptions.newInstance().setColumnName(name);
     }
 
-    private List<String> read(String content, IdListOptions options) throws IdListException, IOException {
+    private List<String> read(String content, IdListOptions options) throws CsvException, IOException {
         return read(content, StandardCharsets.UTF_8, options);
     }
 
-    private List<String> read(String content, Charset charset, IdListOptions options) throws IdListException, IOException {
+    private List<String> read(String content, Charset charset, IdListOptions options) throws CsvException, IOException {
         List<String> ids = new ArrayList<>();
         try (IdListReader reader = options.parse(write(content, charset))) {
             while (reader.hasNext()) {

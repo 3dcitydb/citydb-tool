@@ -105,7 +105,7 @@ public class IdListOptions {
         return this;
     }
 
-    public IdListReader parse(Path file) throws IdListException, IOException {
+    public IdListReader parse(Path file) throws CsvException, IOException {
         return IdListReader.of(file, this);
     }
 

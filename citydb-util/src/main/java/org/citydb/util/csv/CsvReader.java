@@ -67,7 +67,7 @@ public class CsvReader implements AutoCloseable {
         try {
             format = options.toCSVFormat();
         } catch (IllegalArgumentException e) {
-            throw new CsvException("Invalid CSV settings: " + e.getMessage(), e);
+            throw new CsvException("Invalid CSV settings.", e);
         }
 
         Charset charset;
@@ -113,6 +113,8 @@ public class CsvReader implements AutoCloseable {
         Objects.requireNonNull(name, "The column name must not be null.");
         if (!options.hasHeader()) {
             throw new CsvException("The column name '" + name + "' cannot be used without a header line.");
+        } else if (name.isBlank()) {
+            throw new CsvException("The column name must not be blank.");
         }
 
         List<String> header = getHeader();
