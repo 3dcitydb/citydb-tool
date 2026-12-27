@@ -4,8 +4,7 @@
 
 ### Added
 - Added the `schema describe` command for showing the feature types and data types of the database schema with their
-  properties, supertypes and subtypes, either on the console or as JSON. The generic attributes stored for the feature
-  types can be included.
+  properties, supertypes and subtypes, either on the console or as JSON.
 - Added the `schema list` command for listing the feature types and data types, optionally as a tree.
 - Added ID lists from the command line or a CSV file to the `export`, `delete` and `import` commands for processing
   only the listed features.
@@ -13,8 +12,7 @@
 - Added the `"propertyOptions"` export configuration for excluding properties per feature type and for renaming
   generic attributes. Rules defined for a feature type apply to its subtypes, and wildcards are supported.
 - Added support for property names containing a dot in filter expressions. The dot must be escaped as `\.`.
-- Added `@` for testing the value of a property in a condition on this property in filter expressions, for example
-  `bldg:function[@ = '2000']`. For generic attributes, `@` can have a type cast such as `@::double`.
+- Added `@` for testing the value of a property in a condition on this property in filter expressions.
 
 ### Changed
 - The `--id` option of the `import` commands no longer discards the other filter options of a configuration file but is
@@ -23,9 +21,8 @@
 
 ### Fixed
 - Fixed an issue where property names that must be quoted in filter expressions, such as names with spaces or hyphens,
-  were written without or with misplaced quotes. Quoted names are now also supported after a condition.
-- Fixed an issue where a backslash in a quoted property name was dropped in filter expressions, for example in
-  `"gen:a\data"`.
+  were written without or with misplaced quotes.
+- Fixed an issue where a backslash in a quoted property name was dropped in filter expressions.
 - Fixed an issue where `S_DWITHIN` and `S_BEYOND` predicates with a distance of 0 were written without the distance.
 - Fixed an issue where the LoD filter of the `export` command removed nested features without geometry, such as
   storeys, when it removed geometry elsewhere in the same feature.
