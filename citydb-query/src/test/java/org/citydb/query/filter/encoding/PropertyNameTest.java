@@ -42,6 +42,14 @@ class PropertyNameTest {
     }
 
     @Test
+    void quotedNamesDecodeOnlyKnownEscapes() throws FilterParseException {
+        assertNames("\"gen:a\\data\"", "gen:a\\data");
+        assertNames("\"gen:a\\1\"", "gen:a\\1");
+        assertNames("\"gen:a\\nb\"", "gen:a\nb");
+        assertNames("gen:a\\nb", "gen:a\\nb");
+    }
+
+    @Test
     void typeCastsFollowEscapedNames() throws FilterParseException {
         for (String path : List.of("gen:a\\.b::double", "\"gen:a\\.b\"::double")) {
             PropertyRef propertyRef = FilterTextParser.newInstance().parse(path, PropertyRef.class);
@@ -63,6 +71,44 @@ class PropertyNameTest {
             propertyRef.child(PropertyRef.of("gen:c.d"));
             assertNames(FilterTextWriter.newInstance().write(propertyRef), "gen:" + name, "gen:c.d");
         }
+    }
+
+    @Test
+    void namesAreQuotedWhenNeeded() throws FilterParseException {
+        for (String filter : List.of(
+                "gen:a.date = 'x'",
+                "\"date\" = 'x'",
+                "\"date\"::string = 'x'",
+                "\"date.gen:x\" = 'x'",
+                "\"5\" = 5",
+                "\"1.5\" = 5",
+                "\"gen:my name\" = 'x'",
+                "\"gen:my-name\" = 5",
+                "\"gen:it's\" = 'x'",
+                "\"gen:a\\\"b\" = 'x'",
+                "\"gen:a b\\\\c\\.d\" = 'x'",
+                "my\\.ns:height = 5",
+                "\"my\\\"ns:height\" = 5",
+                "\"my\\.ns:a b\" = 5",
+                "\"gen:a\\nb\\rc\" = 'x'",
+                "-\"gen:my-name\" < 5",
+                "\"gen:a b::int.gen:c\"::double = 5",
+                "\"gen:a b\"[1].gen:c = 'x'",
+                "gen:a[1].\"gen:my name\" = 'x'",
+                "gen:a[1].\"gen:b.gen:my name\"::int[2].\"date\" = 5",
+                "gen:a[\"gen:my name\" = 'x'].gen:b = 'y'")) {
+            assertEquals(filter, write(filter));
+
+            String json = FilterJSONWriter.newInstance().write(FilterTextParser.newInstance().parse(filter));
+            assertEquals(json, FilterJSONWriter.newInstance().write(FilterJSONParser.newInstance().parse(json)));
+        }
+    }
+
+    @Test
+    void quotedNamesCanFollowConditions() throws FilterParseException {
+        assertNames("gen:a[1].\"gen:my name.gen:b\"", "gen:a", "gen:my name", "gen:b");
+        assertThrows(FilterParseException.class, () -> names("gen:a[1]."));
+        assertThrows(FilterParseException.class, () -> names("gen:a[1]\"gen:b\""));
     }
 
     private String write(String filter) throws FilterParseException {

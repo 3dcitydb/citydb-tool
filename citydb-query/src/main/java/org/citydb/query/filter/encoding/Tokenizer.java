@@ -139,7 +139,7 @@ public class Tokenizer {
                 normalized.append(character);
                 if (character == '\\' && i + 1 < text.length()) {
                     char next = text.charAt(++i);
-                    normalized.append(next == '.' ? "\\." : next);
+                    normalized.append(next == '"' || isEscapedCharacter(next) ? "" : "\\").append(next);
                 } else {
                     inIdentifier = character != '"';
                 }

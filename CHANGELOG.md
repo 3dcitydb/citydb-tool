@@ -20,6 +20,10 @@
 - Input files found in a directory, with a glob pattern or in a ZIP file are now processed in alphabetical order.
 
 ### Fixed
+- Fixed an issue where property names that must be quoted in filter expressions, such as names with spaces or hyphens,
+  were written without or with misplaced quotes. Quoted names are now also supported after a condition.
+- Fixed an issue where a backslash in a quoted property name was dropped in filter expressions, for example in
+  `"gen:a\data"`.
 - Fixed an issue where the LoD filter of the `export` command removed nested features without geometry, such as
   storeys, when it removed geometry elsewhere in the same feature.
 - Fixed an issue where the `export` command failed if a nested feature that is excluded by the validity settings, such

@@ -110,6 +110,15 @@ public class FilterTextParser {
             require(tokenizer.nextToken(), TextToken.R_BRACKET, "Failed to parse property step predicate.");
             Node propertyRef = Node.of(NodeType.PROPERTY_REF, identifier.getToken()).addChild(predicate);
 
+            if (tokenizer.lookAhead().getValue().equals(".")) {
+                tokenizer.nextToken();
+                if (tokenizer.lookAhead().getType() == TextToken.DOUBLE_QUOTE) {
+                    return propertyRef.addChild(readTerminal(tokenizer));
+                }
+
+                tokenizer.rewind();
+            }
+
             if (tokenizer.lookAhead().getType() == TextToken.IDENTIFIER) {
                 Node terminal = readTerminal(tokenizer);
                 if (terminal.getToken().getValue().startsWith(".")) {

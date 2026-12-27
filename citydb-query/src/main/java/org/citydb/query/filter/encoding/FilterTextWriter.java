@@ -18,6 +18,7 @@ import org.citydb.query.filter.literal.*;
 import org.citydb.query.filter.operation.*;
 
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -232,29 +233,32 @@ public class FilterTextWriter {
         public void visit(PropertyRef propertyRef) {
             buildSign(propertyRef);
 
-            String localName = propertyRef.getName().getLocalName().replace(".", "\\.");
-            String name = propertyRef.getName().getPrefix()
-                    .map(prefix -> prefix + ":" + localName)
-                    .orElse(localName);
-            if (TextToken.of(name) == TextToken.UNDEFINED) {
-                builder.append(name);
-            } else {
-                builder.append('"')
-                        .append(name)
-                        .append('"');
+            // quotes enclose all steps up to the next condition
+            List<PropertyRef> steps = new ArrayList<>(List.of(propertyRef));
+            while (steps.getLast().getFilter().isEmpty() && steps.getLast().getChild().isPresent()) {
+                steps.add(steps.getLast().getChild().get());
             }
 
-            propertyRef.getTypeCast().ifPresent(typeCast ->
+            PropertyRef last = steps.getLast();
+            if (requiresQuotes(steps)) {
+                builder.append('"')
+                        .append(buildPath(steps, true))
+                        .append('"');
+            } else {
+                builder.append(buildPath(steps, false));
+            }
+
+            last.getTypeCast().ifPresent(typeCast ->
                     builder.append("::")
                             .append(typeCast));
 
-            propertyRef.getFilter().ifPresent(filter -> {
+            last.getFilter().ifPresent(filter -> {
                 builder.append("[");
                 buildStepPredicate(filter);
                 builder.append("]");
             });
 
-            propertyRef.getChild().ifPresent(child -> {
+            last.getChild().ifPresent(child -> {
                 builder.append(".");
                 child.accept(this);
             });
@@ -281,6 +285,55 @@ public class FilterTextWriter {
                     .append("('")
                     .append(DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(literal.getValue()))
                     .append("')");
+        }
+
+        private String buildPath(List<PropertyRef> steps, boolean isQuoted) {
+            StringBuilder path = new StringBuilder();
+            for (PropertyRef step : steps) {
+                if (step != steps.getFirst()) {
+                    path.append(".");
+                }
+
+                path.append(buildName(step, isQuoted));
+                if (step != steps.getLast()) {
+                    step.getTypeCast().ifPresent(typeCast -> path.append("::").append(typeCast));
+                }
+            }
+
+            return path.toString();
+        }
+
+        private String buildName(PropertyRef propertyRef, boolean isQuoted) {
+            String localName = propertyRef.getName().getLocalName();
+            String name = propertyRef.getName().getPrefix()
+                    .map(prefix -> prefix + ":" + localName)
+                    .orElse(localName);
+            if (isQuoted) {
+                name = name.replace("\\", "\\\\")
+                        .replace("\"", "\\\"")
+                        .replace("\n", "\\n")
+                        .replace("\r", "\\r");
+            }
+
+            return name.replace(".", "\\.");
+        }
+
+        private boolean requiresQuotes(List<PropertyRef> steps) {
+            String path = buildPath(steps, false);
+            return isReserved(path)
+                    || isReserved(buildName(steps.getFirst(), false))
+                    || path.chars().anyMatch(this::isSeparator);
+        }
+
+        private boolean isReserved(String name) {
+            return TextToken.of(name) != TextToken.UNDEFINED || NumericLiteral.of(name).isPresent();
+        }
+
+        private boolean isSeparator(int character) {
+            TextToken token = TextToken.of(String.valueOf((char) character));
+            return character <= ' '
+                    || TextToken.QUOTE_CHARS.contains(token)
+                    || TextToken.SYNTAX_CHARS.contains(token);
         }
 
         private void buildSign(NumericExpression expression) {
