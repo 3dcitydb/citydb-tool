@@ -135,12 +135,8 @@ public class FilterJSONWriter {
             startOp(dWithin.getOperator().getJSONToken().value());
             dWithin.getLeftOperand().accept(this);
             dWithin.getRightOperand().accept(this);
-            if (dWithin.getDistance().getValue() != 0) {
-                jsonWriter.writeNumber(dWithin.getDistance().getValue());
-                dWithin.getDistance().getUnit().ifPresent(unit -> {
-                    jsonWriter.writeString(unit.toString());
-                });
-            }
+            jsonWriter.writeNumber(dWithin.getDistance().getValue());
+            dWithin.getDistance().getUnit().ifPresent(unit -> jsonWriter.writeString(unit.toString()));
             endOp();
         }
 

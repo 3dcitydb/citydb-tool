@@ -146,13 +146,11 @@ public class FilterTextWriter {
             dWithin.getLeftOperand().accept(this);
             builder.append(", ");
             dWithin.getRightOperand().accept(this);
-            if (dWithin.getDistance().getValue() != 0) {
-                builder.append(", ")
-                        .append(dWithin.getDistance().getValue());
-                dWithin.getDistance().getUnit().ifPresent(unit -> builder.append(", '")
-                        .append(unit)
-                        .append("'"));
-            }
+            builder.append(", ")
+                    .append(dWithin.getDistance().getValue());
+            dWithin.getDistance().getUnit().ifPresent(unit -> builder.append(", '")
+                    .append(unit)
+                    .append("'"));
             builder.append(")");
         }
 
