@@ -718,7 +718,7 @@ public class DeprecatedPropertiesProcessor {
                 object.setLod3MultiSurface(copy(property, new MultiSurfaceProperty(), GeometryProperty.class));
             } else if (property.getObject() instanceof MultiCurve) {
                 object.setLod3MultiCurve(copy(property, new MultiCurveProperty(), GeometryProperty.class));
-            } else if (property.getObject() != null && object.getMultiSurface(3) != null) {
+            } else if (property.getObject() != null && object.getMultiSurface(3) == null) {
                 MultiSurface multiSurface = toMultiSurface(property.getObject());
                 if (multiSurface != null) {
                     object.setMultiSurface(3, new MultiSurfaceProperty(multiSurface));
