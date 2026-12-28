@@ -29,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class GlobalAppearanceConverter {
     private final Copier copier;
     private final Map<String, List<AbstractSurfaceData>> targets = new ConcurrentHashMap<>();
-    private final Map<String, Map<String, TextureAssociationProperty>> textureAssociations = new ConcurrentHashMap<>();
+    private final Map<String, Map<String, List<TextureAssociationProperty>>> textureAssociations = new ConcurrentHashMap<>();
 
     private Mode mode = Mode.TOPLEVEL;
     private boolean removeTargets;
@@ -101,9 +101,14 @@ public class GlobalAppearanceConverter {
                         GeometryReference reference = getGeometryReference(property);
                         if (reference != null && reference.getHref() != null) {
                             String geometryId = FeatureHelper.getIdFromReference(reference.getHref());
-                            targets.computeIfAbsent(geometryId, v -> new ArrayList<>()).add(texture);
-                            textureAssociations.computeIfAbsent(textureId, v -> new ConcurrentHashMap<>())
-                                    .put(geometryId, property);
+                            List<TextureAssociationProperty> associations = textureAssociations
+                                    .computeIfAbsent(textureId, v -> new ConcurrentHashMap<>())
+                                    .computeIfAbsent(geometryId, v -> new ArrayList<>(1));
+                            if (associations.isEmpty()) {
+                                targets.computeIfAbsent(geometryId, v -> new ArrayList<>()).add(texture);
+                            }
+
+                            associations.add(property);
                         }
                     }
 
@@ -218,14 +223,14 @@ public class GlobalAppearanceConverter {
             Appearance appearance = source.getParent(Appearance.class);
             AbstractSurfaceData surfaceData = getOrCreateSurfaceData(target, appearance, source);
             if (surfaceData instanceof ParameterizedTexture targetTexture) {
-                Map<String, TextureAssociationProperty> properties = textureAssociations.get(source.getId());
-                if (properties != null) {
-                    TextureAssociationProperty property = removeTargets
-                            ? properties.remove(geometry.getId())
-                            : properties.get(geometry.getId());
-                    if (property != null) {
-                        targetTexture.getTextureParameterizations().add(property);
-                        if (removeTargets && properties.isEmpty()) {
+                Map<String, List<TextureAssociationProperty>> associations = textureAssociations.get(source.getId());
+                if (associations != null) {
+                    List<TextureAssociationProperty> properties = removeTargets
+                            ? associations.remove(geometry.getId())
+                            : associations.get(geometry.getId());
+                    if (properties != null) {
+                        properties.forEach(targetTexture.getTextureParameterizations()::add);
+                        if (removeTargets && associations.isEmpty()) {
                             textureAssociations.remove(source.getId());
                         }
                     }

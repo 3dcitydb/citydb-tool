@@ -34,8 +34,10 @@
   appearance excluded by the theme filter.
 - Fixed an issue where properties nested more than two levels deep were assigned to the wrong parent during import,
   which flattened the hierarchy of nested attributes.
-- Fixed an issue where LoD4 geometries other than solids, multi-surfaces and multi-curves, such as single surfaces,
-  were lost during import when using `--use-lod4-as-lod3`.
+- Fixed an issue where geometries or entire top-level features were lost during import when using `--use-lod4-as-lod3`,
+  for example if the LoD4 is a single surface or curve, or cannot be converted to LoD3.
+- Fixed an issue where texture coordinates were lost during import when a texture of a global appearance has several
+  targets for the same polygon.
 - Fixed an issue where a filter on a generic attribute of a feature also matched attributes with the same name that
   are nested in another generic attribute, such as a generic attribute set.
 - Fixed an issue where the `info` command listed attributes nested in a generic attribute set as generic attributes

@@ -12,6 +12,7 @@ import org.citydb.io.reader.FeatureReader;
 import org.citydb.io.reader.ReadOptions;
 import org.citydb.io.reader.options.InputFormatOptions;
 import org.citydb.model.feature.Feature;
+import org.citydb.model.geometry.MultiLineString;
 import org.citydb.model.geometry.SurfaceCollection;
 import org.citydb.model.property.GeometryProperty;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,39 @@ public class Lod4AsLod3Test {
                 </gml:Polygon>
               </gml:surfaceMember>
             </gml:MultiSurface>""";
+    private static final String POLYGON = """
+            <gml:Polygon srsDimension="3">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>0 0 %1$d 1 0 %1$d 1 1 %1$d 0 1 %1$d 0 0 %1$d</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>""";
+    private static final String SOLID_MEMBER = """
+            <gml:solidMember><gml:Solid><gml:exterior><gml:CompositeSurface><gml:surfaceMember>
+            %s
+            </gml:surfaceMember></gml:CompositeSurface></gml:exterior></gml:Solid></gml:solidMember>""";
+    private static final String CURVE = """
+            <gml:LineString srsDimension="3"><gml:posList>0 0 4 1 1 4</gml:posList></gml:LineString>""";
+    private static final String POINT = """
+            <gml:Point srsDimension="3"><gml:pos>0 0 4</gml:pos></gml:Point>""";
+    private static final String LOD3_GEOMETRY = "<frn:lod3Geometry>" + MULTI_SURFACE.formatted(3) + "</frn:lod3Geometry>";
+    private static final String LOD4_IMPLICIT_WINDOW = """
+            <bldg:boundedBy>
+              <bldg:WallSurface>
+                <bldg:opening>
+                  <bldg:Window>
+                    <bldg:lod4ImplicitRepresentation>
+                      <core:ImplicitGeometry>
+                        <core:transformationMatrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</core:transformationMatrix>
+                        <core:relativeGMLGeometry>%s</core:relativeGMLGeometry>
+                        <core:referencePoint>%s</core:referencePoint>
+                      </core:ImplicitGeometry>
+                    </bldg:lod4ImplicitRepresentation>
+                  </bldg:Window>
+                </bldg:opening>
+              </bldg:WallSurface>
+            </bldg:boundedBy>""".formatted(MULTI_SURFACE.formatted(4), POINT);
 
     @TempDir
     Path tempDir;
@@ -49,24 +83,82 @@ public class Lod4AsLod3Test {
     // which must not affect the result.
     @Test
     void lod4ReplacesLod3WithSeveralThreads() throws Exception {
-        StringBuilder content = new StringBuilder("""
-                <?xml version="1.0" encoding="UTF-8"?>
-                <core:CityModel xmlns:core="http://www.opengis.net/citygml/2.0"
-                                xmlns:bldg="http://www.opengis.net/citygml/building/2.0"
-                                xmlns:gml="http://www.opengis.net/gml">
-                """);
+        StringBuilder content = new StringBuilder();
         for (int i = 0; i < NUMBER_OF_BUILDINGS; i++) {
-            content.append("<core:cityObjectMember><bldg:Building gml:id=\"B").append(i).append("\">")
+            content.append("<bldg:Building gml:id=\"B").append(i).append("\">")
                     .append("<bldg:lod3MultiSurface>").append(MULTI_SURFACE.formatted(3))
                     .append("</bldg:lod3MultiSurface>")
                     .append("<bldg:lod4MultiSurface>").append(MULTI_SURFACE.formatted(4))
                     .append("</bldg:lod4MultiSurface>")
-                    .append("</bldg:Building></core:cityObjectMember>\n");
+                    .append("</bldg:Building>\n");
         }
 
-        content.append("</core:CityModel>\n");
+        Map<String, String> results = read(content.toString());
+        Map<String, Long> counts = results.values().stream()
+                .collect(Collectors.groupingBy(value -> value, Collectors.counting()));
+        assertEquals(Map.of("3:z=4.0", (long) NUMBER_OF_BUILDINGS), counts);
+    }
+
+    @Test
+    void singleLod4SurfaceIsConverted() throws Exception {
+        assertEquals("3:z=4.0", readFurniture(POLYGON.formatted(4), false));
+        assertEquals("3:z=4.0", readFurniture(POLYGON.formatted(4), true));
+    }
+
+    @Test
+    void singleLod4CurveIsConverted() throws Exception {
+        assertEquals("3:curves=1", readFurniture(CURVE, false));
+        assertEquals("3:curves=1", readFurniture(CURVE, true));
+    }
+
+    // A point has no counterpart in LoD3. It is skipped and must not replace an existing LoD3.
+    @Test
+    void lod4PointDoesNotReplaceLod3() throws Exception {
+        assertEquals("", readFurniture(POINT, false));
+        assertEquals("3:z=3.0", readFurniture(POINT, true));
+    }
+
+    // Only one of the LoD4 geometries fits into the LoD3 multi-surface of the plant cover.
+    @Test
+    void lod4MultiSolidDoesNotReplaceLod4MultiSurface() throws Exception {
+        assertEquals(Map.of("P", "3:z=4.0"), read("<veg:PlantCover gml:id=\"P\">"
+                + "<veg:lod3MultiSurface>" + MULTI_SURFACE.formatted(3) + "</veg:lod3MultiSurface>"
+                + "<veg:lod4MultiSurface>" + MULTI_SURFACE.formatted(4) + "</veg:lod4MultiSurface>"
+                + "<veg:lod4MultiSolid><gml:MultiSolid>"
+                + SOLID_MEMBER.formatted(POLYGON.formatted(5))
+                + SOLID_MEMBER.formatted(POLYGON.formatted(6))
+                + "</gml:MultiSolid></veg:lod4MultiSolid></veg:PlantCover>"));
+    }
+
+    // LoD4 implicit geometries of windows are not supported in LoD3. The window is removed but the
+    // building must be kept together with an existing LoD3.
+    @Test
+    void buildingWithUnsupportedLod4IsKept() throws Exception {
+        assertEquals(Map.of("A", "", "B", "3:z=3.0"), read("<bldg:Building gml:id=\"A\">"
+                + LOD4_IMPLICIT_WINDOW + "</bldg:Building>\n"
+                + "<bldg:Building gml:id=\"B\"><bldg:lod3MultiSurface>" + MULTI_SURFACE.formatted(3)
+                + "</bldg:lod3MultiSurface>" + LOD4_IMPLICIT_WINDOW + "</bldg:Building>"));
+    }
+
+    private String readFurniture(String lod4Geometry, boolean withLod3) throws Exception {
+        return read("<frn:CityFurniture gml:id=\"F\">" + (withLod3 ? LOD3_GEOMETRY : "")
+                + "<frn:lod4Geometry>" + lod4Geometry + "</frn:lod4Geometry></frn:CityFurniture>").get("F");
+    }
+
+    private Map<String, String> read(String cityObjects) throws Exception {
         Path file = tempDir.resolve("lod4.gml");
-        Files.writeString(file, content);
+        Files.writeString(file, """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <core:CityModel xmlns:core="http://www.opengis.net/citygml/2.0"
+                                xmlns:bldg="http://www.opengis.net/citygml/building/2.0"
+                                xmlns:frn="http://www.opengis.net/citygml/cityfurniture/2.0"
+                                xmlns:veg="http://www.opengis.net/citygml/vegetation/2.0"
+                                xmlns:gml="http://www.opengis.net/gml">
+                """ + cityObjects.replaceAll("<(bldg:Building|frn:CityFurniture|veg:PlantCover) ",
+                        "<core:cityObjectMember>$0")
+                .replaceAll("</(bldg:Building|frn:CityFurniture|veg:PlantCover)>",
+                        "$0</core:cityObjectMember>")
+                + "</core:CityModel>");
 
         CityGMLAdapter adapter = new CityGMLAdapter();
         adapter.initialize(CityGMLAdapter.class.getClassLoader());
@@ -82,9 +174,7 @@ public class Lod4AsLod3Test {
             reader.read(feature -> results.put(feature.getObjectId().orElseThrow(), describe(feature)));
         }
 
-        Map<String, Long> counts = results.values().stream()
-                .collect(Collectors.groupingBy(value -> value, Collectors.counting()));
-        assertEquals(Map.of("3:z=4.0", (long) NUMBER_OF_BUILDINGS), counts);
+        return results;
     }
 
     private String describe(Feature feature) {
@@ -96,10 +186,14 @@ public class Lod4AsLod3Test {
     }
 
     private String describe(GeometryProperty property) {
-        return property.getObject() instanceof SurfaceCollection<?> collection
-                ? collection.getPolygons().stream()
-                .map(polygon -> "z=" + polygon.getExteriorRing().getPoints().get(0).getZ())
-                .collect(Collectors.joining(";"))
-                : "?";
+        if (property.getObject() instanceof SurfaceCollection<?> collection) {
+            return collection.getPolygons().stream()
+                    .map(polygon -> "z=" + polygon.getExteriorRing().getPoints().get(0).getZ())
+                    .collect(Collectors.joining(";"));
+        } else if (property.getObject() instanceof MultiLineString multiLineString) {
+            return "curves=" + multiLineString.getLineStrings().size();
+        } else {
+            return "?";
+        }
     }
 }
