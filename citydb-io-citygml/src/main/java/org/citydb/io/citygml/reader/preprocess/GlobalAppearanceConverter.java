@@ -64,13 +64,18 @@ public class GlobalAppearanceConverter {
 
     void preprocess(List<Appearance> appearances) {
         if (!appearances.isEmpty()) {
+            List<AbstractSurfaceData> processed = new ArrayList<>();
             ObjectWalker preprocessor = new ObjectWalker() {
 
                 @Override
                 public void visit(AbstractInlineOrByReferenceProperty<?> property) {
                     if (property.isSetReferencedObject()) {
-                        Child child = property.getObject();
-                        property.setInlineObjectIfValid(copier.shallowCopy(child));
+                        Child child = copier.shallowCopy(property.getObject());
+                        if (child instanceof AbstractGML object) {
+                            object.setId(FeatureHelper.createId());
+                        }
+
+                        property.setInlineObjectIfValid(child);
                         property.setHref(null);
                     }
 
@@ -112,22 +117,19 @@ public class GlobalAppearanceConverter {
                         }
                     }
 
-                    texture.setTextureParameterizations(null);
-                    super.visit(texture);
+                    processed.add(texture);
                 }
 
                 @Override
                 public void visit(GeoreferencedTexture texture) {
                     addTargets(texture, texture.getTargets());
-                    texture.setTargets(null);
-                    super.visit(texture);
+                    processed.add(texture);
                 }
 
                 @Override
                 public void visit(X3DMaterial material) {
                     addTargets(material, material.getTargets());
-                    material.setTargets(null);
-                    super.visit(material);
+                    processed.add(material);
                 }
 
                 private void addTargets(AbstractSurfaceData surfaceData, List<GeometryReference> references) {
@@ -146,6 +148,19 @@ public class GlobalAppearanceConverter {
                 appearance.accept(preprocessor);
                 appearance.setSurfaceData(null);
             });
+
+            // Copies made for links need the targets of the original, so they are removed last.
+            processed.forEach(this::removeTargets);
+        }
+    }
+
+    private void removeTargets(AbstractSurfaceData surfaceData) {
+        switch (surfaceData) {
+            case ParameterizedTexture texture -> texture.setTextureParameterizations(null);
+            case GeoreferencedTexture texture -> texture.setTargets(null);
+            case X3DMaterial material -> material.setTargets(null);
+            default -> {
+            }
         }
     }
 
@@ -159,9 +174,7 @@ public class GlobalAppearanceConverter {
 
     private void process(VisitableObject object, boolean removeTargets) {
         if (!targets.isEmpty()) {
-            try (CopySession session = copier.createSession()) {
-                object.accept(new AppearanceProcessor(object, session, removeTargets));
-            }
+            object.accept(new AppearanceProcessor(object, removeTargets));
         }
     }
 
@@ -172,12 +185,11 @@ public class GlobalAppearanceConverter {
     }
 
     private class AppearanceProcessor extends ObjectWalker {
-        private final CopySession session;
+        private final Map<AbstractGML, CopySession> sessions = new IdentityHashMap<>();
         private final boolean removeTargets;
         private final AbstractCityObject topLevelFeature;
 
-        AppearanceProcessor(VisitableObject object, CopySession session, boolean removeTargets) {
-            this.session = session;
+        AppearanceProcessor(VisitableObject object, boolean removeTargets) {
             this.removeTargets = removeTargets;
             topLevelFeature = object instanceof AbstractCityObject cityObject
                     ? cityObject
@@ -229,7 +241,12 @@ public class GlobalAppearanceConverter {
                             ? associations.remove(geometry.getId())
                             : associations.get(geometry.getId());
                     if (properties != null) {
-                        properties.forEach(targetTexture.getTextureParameterizations()::add);
+                        for (TextureAssociationProperty property : properties) {
+                            TextureAssociation association = copier.shallowCopy(property.getObject());
+                            association.setTarget(new GeometryReference("#" + geometry.getId()));
+                            targetTexture.getTextureParameterizations().add(new TextureAssociationProperty(association));
+                        }
+
                         if (removeTargets && associations.isEmpty()) {
                             textureAssociations.remove(source.getId());
                         }
@@ -242,7 +259,12 @@ public class GlobalAppearanceConverter {
             }
         }
 
+        private CopySession getSession(AbstractGML target) {
+            return sessions.computeIfAbsent(target, v -> copier.createSession());
+        }
+
         private Appearance getOrCreateAppearance(AbstractGML target, Appearance globalAppearance) {
+            CopySession session = getSession(target);
             Appearance appearance = session.lookupClone(globalAppearance, Appearance.class);
             if (appearance != null) {
                 return appearance;
@@ -260,6 +282,7 @@ public class GlobalAppearanceConverter {
         }
 
         private AbstractSurfaceData getOrCreateSurfaceData(AbstractGML target, Appearance globalAppearance, AbstractSurfaceData globalSurfaceData) {
+            CopySession session = getSession(target);
             AbstractSurfaceData surfaceData = session.lookupClone(globalSurfaceData, AbstractSurfaceData.class);
             if (surfaceData != null) {
                 return surfaceData;
