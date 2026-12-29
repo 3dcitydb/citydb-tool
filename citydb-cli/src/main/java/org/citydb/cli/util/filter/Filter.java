@@ -11,6 +11,7 @@ import org.citydb.database.adapter.DatabaseAdapter;
 import org.citydb.io.reader.filter.FilterException;
 import org.citydb.io.reader.filter.FilterPredicate;
 import org.citydb.io.reader.options.FilterOptions;
+import org.citydb.model.common.Matrix3x4;
 import org.citydb.model.feature.Feature;
 
 import java.util.ArrayList;
@@ -53,6 +54,10 @@ public class Filter implements org.citydb.io.reader.filter.Filter {
     }
 
     public static Filter of(FilterOptions options, DatabaseAdapter adapter) throws FilterException {
+        return of(options, null, adapter);
+    }
+
+    public static Filter of(FilterOptions options, Matrix3x4 affineTransform, DatabaseAdapter adapter) throws FilterException {
         Objects.requireNonNull(options, "The filter options must not be null.");
         Objects.requireNonNull(adapter, "The database adapter must not be null.");
 
@@ -69,7 +74,7 @@ public class Filter implements org.citydb.io.reader.filter.Filter {
         }
 
         options.getBbox().ifPresent(bbox ->
-                predicates.add(BboxPredicate.of(bbox, options.getBboxMode(), adapter)));
+                predicates.add(BboxPredicate.of(bbox, options.getBboxMode(), affineTransform, adapter)));
 
         long startIndex = options.getCountLimit().flatMap(CountLimit::getStartIndex).orElse(0L);
         long limit = options.getCountLimit().flatMap(CountLimit::getLimit).orElse(Long.MAX_VALUE);

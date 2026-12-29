@@ -249,6 +249,7 @@ public abstract class ImportController implements Command {
 
     protected Filter getFilter(ImportOptions importOptions, DatabaseAdapter adapter) throws ExecutionException {
         return FilterHelper.of(importOptions.getFilterOptions().orElse(null), importOptions.getIdList().orElse(null))
+                .setAffineTransform(importOptions.getAffineTransform().orElse(null))
                 .createFilter(adapter);
     }
 

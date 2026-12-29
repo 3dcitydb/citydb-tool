@@ -11,8 +11,10 @@ import org.citydb.database.srs.SrsException;
 import org.citydb.io.reader.filter.FilterException;
 import org.citydb.io.reader.filter.FilterPredicate;
 import org.citydb.io.reader.options.BboxMode;
+import org.citydb.model.common.Matrix3x4;
 import org.citydb.model.feature.Feature;
 import org.citydb.model.geometry.Envelope;
+import org.citydb.model.util.AffineTransformer;
 
 import java.sql.SQLException;
 import java.util.Map;
@@ -21,14 +23,16 @@ import java.util.concurrent.ConcurrentHashMap;
 public class BboxPredicate implements FilterPredicate {
     private final Envelope bbox;
     private final BboxMode mode;
+    private final AffineTransformer transformer;
     private final DatabaseAdapter adapter;
     private final int srid;
     private final Map<Integer, Envelope> bboxes = new ConcurrentHashMap<>();
 
-    private BboxPredicate(Envelope bbox, BboxMode mode, DatabaseAdapter adapter) {
+    private BboxPredicate(Envelope bbox, BboxMode mode, Matrix3x4 affineTransform, DatabaseAdapter adapter) {
         this.bbox = bbox;
         this.mode = mode;
         this.adapter = adapter;
+        transformer = affineTransform != null ? AffineTransformer.of(affineTransform) : null;
 
         if (bbox.getSRID().isPresent()) {
             srid = bbox.getSRID().get();
@@ -38,8 +42,8 @@ public class BboxPredicate implements FilterPredicate {
         }
     }
 
-    static BboxPredicate of(Envelope bbox, BboxMode mode, DatabaseAdapter adapter) {
-        return new BboxPredicate(bbox, mode, adapter);
+    static BboxPredicate of(Envelope bbox, BboxMode mode, Matrix3x4 affineTransform, DatabaseAdapter adapter) {
+        return new BboxPredicate(bbox, mode, affineTransform, adapter);
     }
 
     @Override
@@ -47,6 +51,11 @@ public class BboxPredicate implements FilterPredicate {
         Envelope envelope = feature.getEnvelope().orElse(null);
         if (envelope != null) {
             Envelope bbox = getOrTransformBbox(envelope);
+            if (transformer != null) {
+                envelope = envelope.copy();
+                transformer.transform(envelope);
+            }
+
             return switch (mode) {
                 case INTERSECTS -> bbox.intersects(envelope);
                 case CONTAINS -> bbox.contains(envelope);
