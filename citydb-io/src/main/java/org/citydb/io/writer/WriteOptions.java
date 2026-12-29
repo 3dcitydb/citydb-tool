@@ -5,6 +5,7 @@
 
 package org.citydb.io.writer;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import org.citydb.config.SerializableConfig;
 import org.citydb.config.common.ConfigObject;
 import org.citydb.io.writer.options.MetadataOptions;
@@ -23,6 +24,9 @@ public class WriteOptions {
     private boolean skipEmptyTiles;
     private MetadataOptions metadataOptions;
     private ConfigObject<OutputFormatOptions> formatOptions;
+
+    @JsonIgnore
+    private boolean geographicCoordinates;
 
     public boolean isFailFast() {
         return failFast;
@@ -70,6 +74,15 @@ public class WriteOptions {
 
     public WriteOptions setSrsName(String srsName) {
         this.srsName = srsName;
+        return this;
+    }
+
+    public boolean isGeographicCoordinates() {
+        return geographicCoordinates;
+    }
+
+    public WriteOptions setGeographicCoordinates(boolean geographicCoordinates) {
+        this.geographicCoordinates = geographicCoordinates;
         return this;
     }
 

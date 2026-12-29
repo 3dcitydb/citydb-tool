@@ -9,6 +9,7 @@ import org.citydb.core.file.OutputFile;
 import org.citydb.io.writer.WriteException;
 import org.citydb.io.writer.WriteOptions;
 import org.citygml4j.cityjson.CityJSONContext;
+import org.citygml4j.cityjson.adapter.geometry.serializer.GeometrySerializer;
 import org.citygml4j.cityjson.model.CityJSONVersion;
 import org.citygml4j.cityjson.writer.AbstractCityJSONWriter;
 import org.citygml4j.cityjson.writer.CityJSONOutputFactory;
@@ -18,6 +19,8 @@ import java.util.Locale;
 import java.util.Objects;
 
 public class CityJSONWriterFactory {
+    private static final int GEOGRAPHIC_PRECISION = 9;
+
     private final CityJSONContext context;
     private final WriteOptions options;
     private final CityJSONFormatOptions formatOptions;
@@ -36,8 +39,12 @@ public class CityJSONWriterFactory {
         try {
             CityJSONOutputFactory factory = context.createCityJSONOutputFactory(formatOptions.getVersion())
                     .computeCityModelExtent(true)
-                    .withVertexPrecision(formatOptions.getVertexPrecision())
-                    .withTemplatePrecision(formatOptions.getTemplatePrecision())
+                    .withVertexPrecision(formatOptions.getVertexPrecision()
+                            .orElse(getDefaultPrecision(GeometrySerializer.DEFAULT_VERTEX_PRECISION)))
+                    .withHeightPrecision(formatOptions.getVertexPrecision()
+                            .orElse(GeometrySerializer.DEFAULT_VERTEX_PRECISION))
+                    .withTemplatePrecision(formatOptions.getTemplatePrecision()
+                            .orElse(getDefaultPrecision(GeometrySerializer.DEFAULT_TEMPLATE_PRECISION)))
                     .withTextureVertexPrecision(formatOptions.getTextureVertexPrecision())
                     .applyTransformation(formatOptions.isTransformCoordinates())
                     .transformTemplateGeometries(formatOptions.isReplaceTemplateGeometries())
@@ -57,6 +64,10 @@ public class CityJSONWriterFactory {
         } catch (Exception e) {
             throw new WriteException("Failed to create CityJSON writer.", e);
         }
+    }
+
+    private int getDefaultPrecision(int precision) {
+        return options.isGeographicCoordinates() ? GEOGRAPHIC_PRECISION : precision;
     }
 
     private OutputEncoding getOutputEncoding(String encoding) {

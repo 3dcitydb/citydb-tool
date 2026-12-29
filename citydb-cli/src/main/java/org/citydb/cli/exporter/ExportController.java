@@ -20,6 +20,8 @@ import org.citydb.config.common.ConfigObject;
 import org.citydb.config.common.SrsReference;
 import org.citydb.core.file.OutputFile;
 import org.citydb.database.adapter.DatabaseAdapter;
+import org.citydb.database.srs.SpatialReference;
+import org.citydb.database.srs.SrsException;
 import org.citydb.io.IOAdapter;
 import org.citydb.io.IOAdapterManager;
 import org.citydb.io.OutputFileBuilder;
@@ -46,6 +48,7 @@ import org.slf4j.event.Level;
 import picocli.CommandLine;
 
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
@@ -377,7 +380,17 @@ public abstract class ExportController implements Command {
             }
         }
 
-        return writeOptions;
+        return writeOptions.setGeographicCoordinates(getTargetSrs(exportOptions, adapter).isGeographic());
+    }
+
+    protected SpatialReference getTargetSrs(ExportOptions exportOptions, DatabaseAdapter adapter) throws ExecutionException {
+        try {
+            return adapter.getGeometryAdapter().getSrsHelper()
+                    .getSpatialReference(exportOptions.getTargetSrs().orElse(null))
+                    .orElse(adapter.getDatabaseMetadata().getSpatialReference());
+        } catch (SrsException | SQLException e) {
+            throw new ExecutionException("The requested target SRS is not supported.", e);
+        }
     }
 
     private void beforeExport(ExportOptions exportOptions, WriteOptions writeOptions, List<FeatureExportProcessor> processors, DatabaseAdapter adapter) throws ExecutionException {

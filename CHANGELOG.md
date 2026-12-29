@@ -52,6 +52,8 @@
   coordinates instead of those transformed with the `--transform` option.
 - Fixed an issue where the extent written to the output file by the `export` commands was not transformed with the
   `--transform` option.
+- Fixed an issue where the `export cityjson` command rounded coordinates in degrees to 3 decimal places by default.
+- Fixed an issue where CityJSON exports contained no reference system if the SRS name cannot be used in CityJSON.
 - Fixed an issue where the WKT parser reported an unsupported token with an unreadable character instead of an
   unexpected end of text for incomplete WKT input.
 

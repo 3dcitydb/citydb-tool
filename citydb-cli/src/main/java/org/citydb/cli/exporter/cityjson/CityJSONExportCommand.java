@@ -26,6 +26,7 @@ import org.citydb.sqlbuilder.common.SqlObject;
 import org.citygml4j.cityjson.adapter.appearance.serializer.AppearanceSerializer;
 import org.citygml4j.cityjson.adapter.geometry.serializer.GeometrySerializer;
 import org.citygml4j.cityjson.model.CityJSONVersion;
+import org.citygml4j.cityjson.model.metadata.ReferenceSystem;
 import picocli.CommandLine;
 
 import java.sql.PreparedStatement;
@@ -56,11 +57,13 @@ public class CityJSONExportCommand extends ExportController {
     private Boolean htmlSafe;
 
     @CommandLine.Option(names = "--vertex-precision", paramLabel = "<digits>",
-            description = "Number of decimal places to keep for geometry vertices (default: ${DEFAULT-VALUE}).")
+            description = "Number of decimal places to keep for geometry vertices " +
+                    "(default: ${DEFAULT-VALUE}, or 9 for degrees).")
     private int vertexPrecision = GeometrySerializer.DEFAULT_VERTEX_PRECISION;
 
     @CommandLine.Option(names = "--template-precision", paramLabel = "<digits>",
-            description = "Number of decimal places to keep for template vertices (default: ${DEFAULT-VALUE}).")
+            description = "Number of decimal places to keep for template vertices " +
+                    "(default: ${DEFAULT-VALUE}, or 9 for degrees).")
     private int templatePrecision = GeometrySerializer.DEFAULT_TEMPLATE_PRECISION;
 
     @CommandLine.Option(names = "--texture-vertex-precision", paramLabel = "<digits>",
@@ -154,6 +157,14 @@ public class CityJSONExportCommand extends ExportController {
 
     @Override
     protected void beforeExport(ExportOptions exportOptions, WriteOptions writeOptions, DatabaseAdapter adapter) throws ExecutionException {
+        String srsName = writeOptions.getSrsName().orElse(null);
+        if (ReferenceSystem.parse(srsName) == null) {
+            String identifier = adapter.getGeometryAdapter().getSrsHelper()
+                    .getDefaultIdentifier(getTargetSrs(exportOptions, adapter).getSRID());
+            logger.info("The SRS name '{}' cannot be used in CityJSON. Using '{}' instead.", srsName, identifier);
+            writeOptions.setSrsName(identifier);
+        }
+
         try {
             useGlobalTemplates = getCityJSONFormatOptions(writeOptions).isJsonLines()
                     && adapter.getGeometryAdapter().hasImplicitGeometries();

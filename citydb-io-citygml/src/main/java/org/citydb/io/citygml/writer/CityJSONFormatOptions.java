@@ -10,12 +10,12 @@ import org.citydb.config.SerializableConfig;
 import org.citydb.io.writer.options.OutputFormatOptions;
 import org.citydb.model.geometry.ImplicitGeometry;
 import org.citygml4j.cityjson.adapter.appearance.serializer.AppearanceSerializer;
-import org.citygml4j.cityjson.adapter.geometry.serializer.GeometrySerializer;
 import org.citygml4j.cityjson.model.CityJSONVersion;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 @SerializableConfig(name = "CityJSON")
@@ -26,8 +26,8 @@ public class CityJSONFormatOptions implements OutputFormatOptions {
     private boolean prettyPrint;
     private boolean jsonLines = true;
     private boolean htmlSafe;
-    private int vertexPrecision = GeometrySerializer.DEFAULT_VERTEX_PRECISION;
-    private int templatePrecision = GeometrySerializer.DEFAULT_TEMPLATE_PRECISION;
+    private Integer vertexPrecision;
+    private Integer templatePrecision;
     private int textureVertexPrecision = AppearanceSerializer.DEFAULT_TEXTURE_VERTEX_PRECISION;
     private boolean transformCoordinates = true;
     private boolean replaceTemplateGeometries;
@@ -75,8 +75,8 @@ public class CityJSONFormatOptions implements OutputFormatOptions {
         return this;
     }
 
-    public int getVertexPrecision() {
-        return vertexPrecision;
+    public Optional<Integer> getVertexPrecision() {
+        return Optional.ofNullable(vertexPrecision);
     }
 
     public CityJSONFormatOptions setVertexPrecision(int vertexPrecision) {
@@ -84,8 +84,8 @@ public class CityJSONFormatOptions implements OutputFormatOptions {
         return this;
     }
 
-    public int getTemplatePrecision() {
-        return templatePrecision;
+    public Optional<Integer> getTemplatePrecision() {
+        return Optional.ofNullable(templatePrecision);
     }
 
     public CityJSONFormatOptions setTemplatePrecision(int templatePrecision) {

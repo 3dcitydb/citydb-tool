@@ -7,6 +7,7 @@ package org.citydb.database.srs;
 
 import org.citydb.core.concurrent.LazyInitializer;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
+import org.geotools.api.referencing.crs.GeographicCRS;
 import org.geotools.referencing.CRS;
 
 import java.util.Objects;
@@ -66,6 +67,17 @@ public class SpatialReference {
                     ? 3
                     : 2;
         }
+    }
+
+    public boolean isGeographic() {
+        return switch (type) {
+            case GEOGRAPHIC_CRS, GEOGRAPHIC3D_CRS, GEODETIC_CRS -> true;
+            case COMPOUND_CRS -> getDefinition()
+                    .map(CRS::getHorizontalCRS)
+                    .map(GeographicCRS.class::isInstance)
+                    .orElse(false);
+            default -> false;
+        };
     }
 
     private CoordinateReferenceSystem buildDefinition() {
