@@ -245,6 +245,7 @@ public class AppearanceHelper {
 
                 Polygon polygon = target.getParent(Polygon.class);
                 if (polygon != null && polygon.isReversed()) {
+                    coordinates = new ArrayList<>(coordinates);
                     for (int i = coordinates.size() - 2, j = 0; j < coordinates.size() / 2; i -= 2, j += 2) {
                         double s = coordinates.get(j);
                         double t = coordinates.get(j + 1);

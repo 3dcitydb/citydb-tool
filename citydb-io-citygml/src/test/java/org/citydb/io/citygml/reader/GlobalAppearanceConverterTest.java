@@ -35,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class GlobalAppearanceConverterTest {
     private static final String COORDINATES = "[0.0 0.0, 1.0 0.0, 1.0 1.0, 0.0 0.5]";
+    private static final String REVERSED_COORDINATES = "[0.0 0.5, 1.0 1.0, 1.0 0.0, 0.0 0.0]";
 
     @TempDir
     Path tempDir;
@@ -71,6 +72,29 @@ public class GlobalAppearanceConverterTest {
 
         write(building(lod(2, polygon("P"))), link, original);
         assertEquals(expected, read(options()));
+    }
+
+    @Test
+    void textureOfReversedPolygonSharedByTwoThemes() throws Exception {
+        write(building(lod(2, reversedPolygon("P"))),
+                appearance("a", texture("P")), appearance("b", link("texture")));
+        assertEquals(Map.of("a", List.of(REVERSED_COORDINATES), "b", List.of(REVERSED_COORDINATES)), read(options()));
+    }
+
+    @Test
+    void textureOfReversedPolygonAfterPrepass() throws Exception {
+        write(building(lod(2, reversedPolygon("P"))), appearance("a", texture("P")));
+        Map<String, List<String>> expected = Map.of("a", List.of(REVERSED_COORDINATES));
+
+        try (FeatureReader reader = createReader(options())) {
+            Map<String, List<String>> prepass = new HashMap<>();
+            reader.prepass(feature -> collect(feature, prepass));
+            assertEquals(expected, prepass);
+
+            Map<String, List<String>> result = new HashMap<>();
+            reader.read(feature -> collect(feature, result));
+            assertEquals(expected, result);
+        }
     }
 
     @Test
@@ -215,6 +239,16 @@ public class GlobalAppearanceConverterTest {
 
     private String polygon(String id) {
         return "<gml:surfaceMember>" + surface(id) + "</gml:surfaceMember>";
+    }
+
+    private String reversedPolygon(String id) {
+        return """
+                <gml:surfaceMember>
+                  <gml:OrientableSurface orientation="-">
+                    <gml:baseSurface>%s</gml:baseSurface>
+                  </gml:OrientableSurface>
+                </gml:surfaceMember>
+                """.formatted(surface(id));
     }
 
     private String surface(String id) {

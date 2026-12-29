@@ -41,6 +41,7 @@
 - Fixed an issue where texture coordinates were lost during import when a texture of a global appearance has several
   targets for the same polygon.
 - Fixed an issue where surface data shared by several global appearances was imported for only one of them.
+- Fixed an issue where the texture coordinates of polygons with reversed orientation were imported in the wrong order.
 - Fixed an issue where a filter on a generic attribute of a feature also matched attributes with the same name that
   are nested in another generic attribute, such as a generic attribute set.
 - Fixed an issue where the `info` command listed attributes nested in a generic attribute set as generic attributes
