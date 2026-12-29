@@ -91,7 +91,7 @@ public class CityObjectGroupAdapter extends AbstractLogicalSpaceAdapter<CityObje
     public void postSerialize(Feature source, CityObjectGroup target, ModelSerializerHelper helper) throws ModelSerializeException {
         super.postSerialize(source, target, helper);
 
-        if (helper.getCityGMLVersion() == CityGMLVersion.v2_0
+        if (helper.getCityGMLVersion() != CityGMLVersion.v3_0
                 && source.getGeometries().containsNamespace(Namespaces.DEPRECATED)) {
             GeometryProperty geometry = source.getGeometries()
                     .getFirst(Name.of("geometry", Namespaces.DEPRECATED))

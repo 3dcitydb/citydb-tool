@@ -119,7 +119,7 @@ public class PlantCoverAdapter extends AbstractVegetationObjectAdapter<PlantCove
     public void postSerialize(Feature source, PlantCover target, ModelSerializerHelper helper) throws ModelSerializeException {
         super.postSerialize(source, target, helper);
 
-        if (helper.getCityGMLVersion() == CityGMLVersion.v2_0
+        if (helper.getCityGMLVersion() != CityGMLVersion.v3_0
                 && source.getGeometries().containsNamespace(Namespaces.DEPRECATED)) {
             GeometryProperty lod1MultiSurface = source.getGeometries()
                     .getFirst(Name.of("lod1MultiSurface", Namespaces.DEPRECATED))
@@ -164,7 +164,7 @@ public class PlantCoverAdapter extends AbstractVegetationObjectAdapter<PlantCove
             GeometryProperty lod4Solid = source.getGeometries()
                     .getFirst(Name.of("lod4MultiSolid", Namespaces.DEPRECATED))
                     .orElse(null);
-            if (lod4Solid != null) {
+            if (lod4Solid != null && helper.getCityGMLVersion() == CityGMLVersion.v2_0) {
                 target.getDeprecatedProperties().setLod4MultiSolid(
                         helper.getGeometryProperty(lod4Solid, MultiSolidPropertyAdapter.class));
             }

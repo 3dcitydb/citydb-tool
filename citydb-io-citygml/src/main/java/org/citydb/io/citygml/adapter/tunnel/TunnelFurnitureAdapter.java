@@ -67,7 +67,8 @@ public class TunnelFurnitureAdapter extends AbstractFurnitureAdapter<TunnelFurni
         super.postSerialize(source, target, helper);
 
         if (helper.getCityGMLVersion() == CityGMLVersion.v2_0
-                && source.getGeometries().containsNamespace(Namespaces.DEPRECATED)) {
+                && (source.getGeometries().containsNamespace(Namespaces.DEPRECATED)
+                || source.getImplicitGeometries().containsNamespace(Namespaces.DEPRECATED))) {
             GeometryProperty lod4Geometry = source.getGeometries()
                     .getFirst(Name.of("lod4Geometry", Namespaces.DEPRECATED))
                     .orElse(null);

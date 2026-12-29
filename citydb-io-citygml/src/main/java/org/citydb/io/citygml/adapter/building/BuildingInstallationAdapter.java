@@ -80,8 +80,9 @@ public class BuildingInstallationAdapter extends AbstractInstallationAdapter<Bui
     public void postSerialize(Feature source, BuildingInstallation target, ModelSerializerHelper helper) throws ModelSerializeException {
         super.postSerialize(source, target, helper);
 
-        if (helper.getCityGMLVersion() == CityGMLVersion.v2_0
-                && source.getGeometries().containsNamespace(Namespaces.DEPRECATED)) {
+        if (helper.getCityGMLVersion() != CityGMLVersion.v3_0
+                && (source.getGeometries().containsNamespace(Namespaces.DEPRECATED)
+                || source.getImplicitGeometries().containsNamespace(Namespaces.DEPRECATED))) {
             GeometryProperty lod2Geometry = source.getGeometries()
                     .getFirst(Name.of("lod2Geometry", Namespaces.DEPRECATED))
                     .orElse(null);
@@ -109,7 +110,7 @@ public class BuildingInstallationAdapter extends AbstractInstallationAdapter<Bui
             ImplicitGeometryProperty lod4ImplicitRepresentation = source.getImplicitGeometries()
                     .getFirst(Name.of("lod4ImplicitRepresentation", Namespaces.DEPRECATED))
                     .orElse(null);
-            if (lod4ImplicitRepresentation != null) {
+            if (lod4ImplicitRepresentation != null && helper.getCityGMLVersion() == CityGMLVersion.v2_0) {
                 target.getDeprecatedProperties().setLod4ImplicitRepresentation(
                         helper.getImplicitGeometryProperty(lod4ImplicitRepresentation,
                                 ImplicitGeometryPropertyAdapter.class));

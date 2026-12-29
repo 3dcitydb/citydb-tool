@@ -46,7 +46,8 @@ public abstract class AbstractFillingSurfaceAdapter<T extends AbstractFillingSur
         super.serialize(source, target, helper);
 
         if (helper.getCityGMLVersion() == CityGMLVersion.v2_0
-                && source.getGeometries().containsNamespace(Namespaces.DEPRECATED)) {
+                && (source.getGeometries().containsNamespace(Namespaces.DEPRECATED)
+                || source.getImplicitGeometries().containsNamespace(Namespaces.DEPRECATED))) {
             ImplicitGeometryProperty lod3ImplicitRepresentation = source.getImplicitGeometries()
                     .getFirst(Name.of("lod3ImplicitRepresentation", Namespaces.DEPRECATED))
                     .orElse(null);

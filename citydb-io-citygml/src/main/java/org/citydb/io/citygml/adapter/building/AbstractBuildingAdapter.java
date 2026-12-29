@@ -219,12 +219,12 @@ public abstract class AbstractBuildingAdapter<T extends AbstractBuilding> extend
     public void postSerialize(Feature source, T target, ModelSerializerHelper helper) throws ModelSerializeException {
         super.postSerialize(source, target, helper);
 
-        if (helper.getCityGMLVersion() == CityGMLVersion.v2_0
+        if (helper.getCityGMLVersion() != CityGMLVersion.v3_0
                 && source.getGeometries().containsNamespace(Namespaces.DEPRECATED)) {
             GeometryProperty lod0RoofEdge = source.getGeometries()
                     .getFirst(Name.of("lod0RoofEdge", Namespaces.DEPRECATED))
                     .orElse(null);
-            if (lod0RoofEdge != null) {
+            if (lod0RoofEdge != null && helper.getCityGMLVersion() == CityGMLVersion.v2_0) {
                 target.getDeprecatedProperties().setLod0RoofEdge(
                         helper.getGeometryProperty(lod0RoofEdge, MultiSurfacePropertyAdapter.class));
             }

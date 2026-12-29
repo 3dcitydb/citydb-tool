@@ -118,7 +118,7 @@ public abstract class AbstractTransportationSpaceAdapter<T extends AbstractTrans
     public void postSerialize(Feature source, T target, ModelSerializerHelper helper) throws ModelSerializeException {
         super.postSerialize(source, target, helper);
 
-        if (helper.getCityGMLVersion() == CityGMLVersion.v2_0
+        if (helper.getCityGMLVersion() != CityGMLVersion.v3_0
                 && source.getGeometries().containsNamespace(Namespaces.DEPRECATED)) {
             GeometryProperty lod1MultiSurface = source.getGeometries()
                     .getFirst(Name.of("lod1MultiSurface", Namespaces.DEPRECATED))

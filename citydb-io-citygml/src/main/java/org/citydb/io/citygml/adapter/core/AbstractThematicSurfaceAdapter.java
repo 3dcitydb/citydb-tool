@@ -135,7 +135,7 @@ public abstract class AbstractThematicSurfaceAdapter<T extends AbstractThematicS
             }
         }
 
-        if (helper.getCityGMLVersion() == CityGMLVersion.v2_0
+        if (helper.getCityGMLVersion() != CityGMLVersion.v3_0
                 && source.getGeometries().containsNamespace(Namespaces.DEPRECATED)) {
             GeometryProperty lod4MultiSurface = source.getGeometries()
                     .getFirst(Name.of("lod4MultiSurface", Namespaces.DEPRECATED))

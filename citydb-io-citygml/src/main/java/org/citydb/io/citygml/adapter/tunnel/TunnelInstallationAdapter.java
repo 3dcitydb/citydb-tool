@@ -81,7 +81,8 @@ public class TunnelInstallationAdapter extends AbstractInstallationAdapter<Tunne
         super.postSerialize(source, target, helper);
 
         if (helper.getCityGMLVersion() == CityGMLVersion.v2_0
-                && source.getGeometries().containsNamespace(Namespaces.DEPRECATED)) {
+                && (source.getGeometries().containsNamespace(Namespaces.DEPRECATED)
+                || source.getImplicitGeometries().containsNamespace(Namespaces.DEPRECATED))) {
             GeometryProperty lod2Geometry = source.getGeometries()
                     .getFirst(Name.of("lod2Geometry", Namespaces.DEPRECATED))
                     .orElse(null);

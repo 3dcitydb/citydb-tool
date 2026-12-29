@@ -72,7 +72,7 @@ public class WaterBodyAdapter extends AbstractOccupiedSpaceAdapter<WaterBody> {
     public void postSerialize(Feature source, WaterBody target, ModelSerializerHelper helper) throws ModelSerializeException {
         super.postSerialize(source, target, helper);
 
-        if (helper.getCityGMLVersion() == CityGMLVersion.v2_0
+        if (helper.getCityGMLVersion() != CityGMLVersion.v3_0
                 && source.getGeometries().containsNamespace(Namespaces.DEPRECATED)) {
             GeometryProperty lod1MultiCurve = source.getGeometries()
                     .getFirst(Name.of("lod1MultiCurve", Namespaces.DEPRECATED))

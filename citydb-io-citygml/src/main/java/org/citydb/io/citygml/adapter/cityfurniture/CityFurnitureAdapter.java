@@ -88,8 +88,9 @@ public class CityFurnitureAdapter extends AbstractOccupiedSpaceAdapter<CityFurni
     public void postSerialize(Feature source, CityFurniture target, ModelSerializerHelper helper) throws ModelSerializeException {
         super.postSerialize(source, target, helper);
 
-        if (helper.getCityGMLVersion() == CityGMLVersion.v2_0
-                && source.getGeometries().containsNamespace(Namespaces.DEPRECATED)) {
+        if (helper.getCityGMLVersion() != CityGMLVersion.v3_0
+                && (source.getGeometries().containsNamespace(Namespaces.DEPRECATED)
+                || source.getImplicitGeometries().containsNamespace(Namespaces.DEPRECATED))) {
             GeometryProperty lod1Geometry = source.getGeometries()
                     .getFirst(Name.of("lod1Geometry", Namespaces.DEPRECATED))
                     .orElse(null);

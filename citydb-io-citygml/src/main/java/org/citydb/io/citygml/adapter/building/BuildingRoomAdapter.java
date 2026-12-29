@@ -106,7 +106,7 @@ public class BuildingRoomAdapter extends AbstractUnoccupiedSpaceAdapter<Building
     public void postSerialize(Feature source, BuildingRoom target, ModelSerializerHelper helper) throws ModelSerializeException {
         super.postSerialize(source, target, helper);
 
-        if (helper.getCityGMLVersion() == CityGMLVersion.v2_0
+        if (helper.getCityGMLVersion() != CityGMLVersion.v3_0
                 && source.getGeometries().containsNamespace(Namespaces.DEPRECATED)) {
             GeometryProperty lod4Solid = source.getGeometries()
                     .getFirst(Name.of("lod4Solid", Namespaces.DEPRECATED))
