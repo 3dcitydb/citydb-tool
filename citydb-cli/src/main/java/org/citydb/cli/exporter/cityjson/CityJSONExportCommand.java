@@ -166,7 +166,8 @@ public class CityJSONExportCommand extends ExportController {
         }
 
         try {
-            useGlobalTemplates = getCityJSONFormatOptions(writeOptions).isJsonLines()
+            CityJSONFormatOptions formatOptions = getCityJSONFormatOptions(writeOptions);
+            useGlobalTemplates = (formatOptions.isJsonLines() || formatOptions.isReplaceTemplateGeometries())
                     && adapter.getGeometryAdapter().hasImplicitGeometries();
         } catch (SQLException e) {
             throw new ExecutionException("Failed to check for global template geometries.", e);

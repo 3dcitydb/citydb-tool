@@ -64,6 +64,8 @@
 - Fixed an issue where template geometries were written with LoD4 in CityJSON exports in JSON lines format.
 - Fixed an issue where the WKT parser reported an unsupported token with an unreadable character instead of an
   unexpected end of text for incomplete WKT input.
+- Fixed an issue where `export cityjson` with `--replace-templates` and `--no-json-lines` only wrote a geometry for the
+  first of several features sharing a template geometry.
 
 ## [2.0.0] - 2026-12-09
 
