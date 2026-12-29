@@ -28,7 +28,7 @@ import java.util.stream.Stream;
 
 @FileFormat(name = "CityJSON",
         mediaType = "application/city+json",
-        fileExtensions = {".json", ".jsonl"})
+        fileExtensions = {".json", ".jsonl", ".cityjson"})
 public class CityJSONAdapter implements IOAdapter {
     private CityGMLAdapterContext context;
 
