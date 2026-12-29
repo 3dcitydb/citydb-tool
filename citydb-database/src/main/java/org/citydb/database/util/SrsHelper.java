@@ -27,10 +27,15 @@ import java.util.regex.Pattern;
 
 public abstract class SrsHelper {
     private static final Pattern HTTP_PATTERN = Pattern.compile(
-            "https?://www.opengis.net/def/crs/([^/]+?)/[^/]+?/([^/]+?)(?:/.*)?", Pattern.CASE_INSENSITIVE);
+            "https?://www.opengis.net/(?:def/crs/[^/]+?/[^/]+?/|gml/srs/epsg.xml#)([^/]+?)(?:/.*)?",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern HTTP_COMPOUND_PATTERN = Pattern.compile(
+            "https?://www.opengis.net/def/crs-compound\\?(?:.*&)?1=([^&]+)(?:&.*)?", Pattern.CASE_INSENSITIVE);
     private static final Pattern URN_PATTERN = Pattern.compile(
-            "urn:ogc:def:crs(?:,crs)?:([^:]+?):[^:]*?:([^,]+?)(?:,.*)?", Pattern.CASE_INSENSITIVE);
-    private static final Pattern EPSG_PATTERN = Pattern.compile("EPSG:([0-9]+)", Pattern.CASE_INSENSITIVE);
+            "urn:ogc:def:crs(?:,crs)?:[^:]+?:[^:]*?:([^,]+?)(?:,.*)?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EPSG_PATTERN = Pattern.compile(
+            "EPSG:([0-9]+)(?:\\+[0-9]+)?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern OGC_PATTERN = Pattern.compile("OGC:(CRS84h?)", Pattern.CASE_INSENSITIVE);
 
     protected final DatabaseAdapter adapter;
     private final Map<String, Integer> identifiers = new ConcurrentHashMap<>();
@@ -135,11 +140,14 @@ public abstract class SrsHelper {
                 try {
                     String candidate = k.toLowerCase(Locale.ROOT);
                     if (candidate.startsWith("http")) {
-                        return parseHttpSchema(k);
+                        Matcher matcher = HTTP_COMPOUND_PATTERN.matcher(k);
+                        return parseSchema(HTTP_PATTERN, matcher.matches() ? matcher.group(1) : k);
                     } else if (candidate.startsWith("urn")) {
-                        return parseUrnSchema(k);
+                        return parseSchema(URN_PATTERN, k);
                     } else if (candidate.startsWith("epsg")) {
-                        return parseEpsgSchema(k);
+                        return parseSchema(EPSG_PATTERN, k);
+                    } else if (candidate.startsWith("ogc")) {
+                        return parseSchema(OGC_PATTERN, k);
                     }
 
                     throw new SrsException("Unknown SRS identifier schema '" + k + "'.");
@@ -152,37 +160,22 @@ public abstract class SrsHelper {
         }
     }
 
-    private int parseHttpSchema(String identifier) throws SrsException {
-        Matcher matcher = HTTP_PATTERN.matcher(identifier);
+    private int parseSchema(Pattern pattern, String identifier) throws SrsException {
+        Matcher matcher = pattern.matcher(identifier);
         if (matcher.matches()) {
-            String code = matcher.group(2);
-            if (code.equalsIgnoreCase("CRS84")) {
-                return 4326;
-            } else if (code.equalsIgnoreCase("CRS84h")) {
-                return 4979;
-            } else {
-                return parseCode(code, identifier);
-            }
+            return parseCode(matcher.group(1), identifier);
         }
 
-        return 0;
-    }
-
-    private int parseUrnSchema(String identifier) throws SrsException {
-        Matcher matcher = URN_PATTERN.matcher(identifier);
-        return matcher.matches()
-                ? parseCode(matcher.group(2), identifier)
-                : 0;
-    }
-
-    private int parseEpsgSchema(String identifier) throws SrsException {
-        Matcher matcher = EPSG_PATTERN.matcher(identifier);
-        return matcher.matches()
-                ? parseCode(matcher.group(1), identifier)
-                : 0;
+        throw new SrsException("Unsupported SRS identifier '" + identifier + "'.");
     }
 
     private int parseCode(String code, String identifier) throws SrsException {
+        if (code.equalsIgnoreCase("CRS84")) {
+            return 4326;
+        } else if (code.equalsIgnoreCase("CRS84h")) {
+            return 4979;
+        }
+
         try {
             return Integer.parseInt(code);
         } catch (NumberFormatException e) {

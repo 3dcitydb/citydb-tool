@@ -13,6 +13,7 @@
   generic attributes. Rules defined for a feature type apply to its subtypes, and wildcards are supported.
 - Added support for property names containing a dot in filter expressions. The dot must be escaped as `\.`.
 - Added `@` for testing the value of a property in a condition on this property in filter expressions.
+- Added support for more forms of SRS identifiers, such as `EPSG:25832+7837` and `OGC:CRS84h`.
 
 ### Changed
 - **Breaking**: The API for reading ID lists from CSV files changed: `IdList` was replaced by `IdListReader`,
