@@ -21,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @SerializableConfig(name = "CityJSON")
 public class CityJSONFormatOptions implements OutputFormatOptions {
     public static final String TEMPLATE_LOD_PROPERTY = "lod";
+    private static final int MAX_LOD = 3;
 
     private CityJSONVersion version = CityJSONVersion.v2_0;
     private boolean prettyPrint;
@@ -166,7 +167,9 @@ public class CityJSONFormatOptions implements OutputFormatOptions {
             if (lodValue != null) {
                 try {
                     lod = Double.parseDouble(lodValue);
-                    if (lod.doubleValue() == lod.intValue()) {
+                    if (lod.intValue() > MAX_LOD) {
+                        lod = MAX_LOD;
+                    } else if (lod.doubleValue() == lod.intValue()) {
                         lod = lod.intValue();
                     }
                 } catch (NumberFormatException e) {

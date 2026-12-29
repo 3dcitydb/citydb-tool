@@ -56,6 +56,10 @@
   `--transform` option.
 - Fixed an issue where the `export cityjson` command rounded coordinates in degrees to 3 decimal places by default.
 - Fixed an issue where CityJSON exports contained no reference system if the SRS name cannot be used in CityJSON.
+- Fixed an issue where CityJSON exports contained no reference system if no features were exported or the first feature
+  has no envelope.
+- Fixed an issue where template geometries could be lost in CityJSON exports in JSON lines format.
+- Fixed an issue where template geometries were written with LoD4 in CityJSON exports in JSON lines format.
 - Fixed an issue where the WKT parser reported an unsupported token with an unreadable character instead of an
   unexpected end of text for incomplete WKT input.
 

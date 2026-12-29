@@ -21,6 +21,7 @@ import org.citydb.model.geometry.ImplicitGeometry;
 import org.citygml4j.cityjson.CityJSONContext;
 import org.citygml4j.cityjson.CityJSONContextException;
 import org.citygml4j.cityjson.model.metadata.Metadata;
+import org.citygml4j.cityjson.model.metadata.ReferenceSystem;
 import org.citygml4j.cityjson.writer.AbstractCityJSONWriter;
 import org.citygml4j.core.model.appearance.Appearance;
 import org.citygml4j.core.model.core.AbstractAppearanceProperty;
@@ -67,6 +68,7 @@ public class CityJSONWriter implements FeatureWriter, GlobalFeatureWriter {
 
         writer = CityJSONWriterFactory.newInstance(cityJSONContext, options, formatOptions)
                 .createWriter(file);
+        writer.getMetadata().setReferenceSystem(ReferenceSystem.parse(options.getSrsName().orElse(null)));
 
         try {
             store = PersistentMapStore.builder()

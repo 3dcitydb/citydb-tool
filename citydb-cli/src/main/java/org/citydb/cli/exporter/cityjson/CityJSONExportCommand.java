@@ -20,7 +20,6 @@ import org.citydb.io.citygml.CityJSONAdapter;
 import org.citydb.io.citygml.writer.CityJSONFormatOptions;
 import org.citydb.io.writer.WriteOptions;
 import org.citydb.io.writer.options.OutputFormatOptions;
-import org.citydb.model.geometry.ImplicitGeometry;
 import org.citydb.operation.exporter.Exporter;
 import org.citydb.sqlbuilder.common.SqlObject;
 import org.citygml4j.cityjson.adapter.appearance.serializer.AppearanceSerializer;
@@ -32,13 +31,14 @@ import picocli.CommandLine;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.IdentityHashMap;
-import java.util.Map;
 
 @CommandLine.Command(
         name = "cityjson",
         description = "Export data in CityJSON format.")
 public class CityJSONExportCommand extends ExportController {
+    // more digits can exceed the value range of the integer coordinates
+    private static final int MAX_VERTEX_PRECISION = 11;
+
     @CommandLine.Option(names = {"-v", "--cityjson-version"}, required = true, defaultValue = "2.0",
             description = "CityJSON version: ${COMPLETION-CANDIDATES} (default: ${DEFAULT-VALUE}).")
     private CityJSONVersion version;
@@ -181,7 +181,7 @@ public class CityJSONExportCommand extends ExportController {
 
         try {
             logger.debug("Retrieving global template geometries...");
-            Map<ImplicitGeometry, String> globalTemplates = new IdentityHashMap<>();
+            CityJSONFormatOptions formatOptions = getCityJSONFormatOptions(writeOptions);
             SqlHelper helper = adapter.getSchemaAdapter().getSqlHelper();
             SqlObject query = adapter.getSchemaAdapter()
                     .getRecursiveImplicitGeometryQuery(context.getQueryExecutor().getSelect());
@@ -196,7 +196,7 @@ public class CityJSONExportCommand extends ExportController {
 
                     exporter.exportImplicitGeometry(id).whenComplete((implicitGeometry, e) -> {
                         if (implicitGeometry != null) {
-                            globalTemplates.put(implicitGeometry, lod);
+                            formatOptions.addGlobalTemplate(implicitGeometry, lod);
                         } else {
                             shouldRun = false;
                             exception = e;
@@ -207,9 +207,6 @@ public class CityJSONExportCommand extends ExportController {
 
             if (exception != null) {
                 throw exception;
-            } else if (!globalTemplates.isEmpty()) {
-                CityJSONFormatOptions formatOptions = getCityJSONFormatOptions(writeOptions);
-                globalTemplates.forEach(formatOptions::addGlobalTemplate);
             }
         } catch (Throwable e) {
             throw new ExecutionException("Failed to process global template geometries.", e);
@@ -239,6 +236,20 @@ public class CityJSONExportCommand extends ExportController {
         if (!transformCoordinates && version != CityJSONVersion.v1_0) {
             throw new CommandLine.ParameterException(commandLine,
                     "Error: --no-transform-coordinates can only be used with CityJSON 1.0");
+        }
+
+        checkPrecision("--vertex-precision", vertexPrecision, MAX_VERTEX_PRECISION, commandLine);
+        checkPrecision("--template-precision", templatePrecision, MAX_VERTEX_PRECISION, commandLine);
+        checkPrecision("--texture-vertex-precision", textureVertexPrecision, Integer.MAX_VALUE, commandLine);
+    }
+
+    private void checkPrecision(String option, int precision, int maximum, CommandLine commandLine) {
+        if (precision < 0) {
+            throw new CommandLine.ParameterException(commandLine,
+                    "Error: The value of " + option + " must be a non-negative integer but was '" + precision + "'");
+        } else if (precision > maximum) {
+            throw new CommandLine.ParameterException(commandLine,
+                    "Error: The value of " + option + " must not exceed " + maximum + " but was '" + precision + "'");
         }
     }
 }
