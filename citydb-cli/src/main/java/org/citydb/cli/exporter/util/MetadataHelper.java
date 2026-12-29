@@ -16,6 +16,7 @@ import org.citydb.io.writer.WriteOptions;
 import org.citydb.io.writer.metadata.Metadata;
 import org.citydb.io.writer.options.MetadataOptions;
 import org.citydb.model.geometry.Envelope;
+import org.citydb.model.util.AffineTransformer;
 import org.citydb.query.executor.QueryExecutor;
 import org.citydb.util.tiling.Tile;
 import org.slf4j.Logger;
@@ -25,6 +26,7 @@ public class MetadataHelper {
     private final Logger logger = LoggerFactory.getLogger(MetadataHelper.class);
     private final MetadataOptions metadataOptions;
     private final SrsReference targetSrs;
+    private final AffineTransformer transformer;
     private final DatabaseAdapter adapter;
     private final boolean useTiling;
 
@@ -33,6 +35,7 @@ public class MetadataHelper {
         this.useTiling = useTiling;
         metadataOptions = writeOptions.getMetadataOptions().orElse(null);
         targetSrs = exportOptions.getTargetSrs().orElse(null);
+        transformer = exportOptions.getAffineTransform().map(AffineTransformer::of).orElse(null);
     }
 
     public static MetadataHelper of(ExportOptions exportOptions, WriteOptions writeOptions, boolean useTiling, DatabaseAdapter adapter) {
@@ -94,6 +97,12 @@ public class MetadataHelper {
                 }
             } catch (Exception e) {
                 throw new RuntimeException("The requested target SRS is not supported.", e);
+            }
+
+            if (transformer != null) {
+                // use a copy because the extent can be the one of the tile
+                extent = extent.copy();
+                transformer.transform(extent);
             }
         }
 

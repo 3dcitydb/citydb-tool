@@ -50,6 +50,8 @@
 - Fixed an issue where tiled exports were empty for coordinate reference systems with north as the first axis.
 - Fixed an issue where the `--bbox` option of the `import` commands compared the bounding box with the original
   coordinates instead of those transformed with the `--transform` option.
+- Fixed an issue where the extent written to the output file by the `export` commands was not transformed with the
+  `--transform` option.
 - Fixed an issue where the WKT parser reported an unsupported token with an unreadable character instead of an
   unexpected end of text for incomplete WKT input.
 
