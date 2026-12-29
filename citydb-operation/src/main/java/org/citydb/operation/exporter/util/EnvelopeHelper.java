@@ -63,8 +63,8 @@ public class EnvelopeHelper {
         Envelope envelope = Envelope.empty();
         GeometryInfo geometryInfo = feature.getGeometryInfo(GeometryInfo.Mode.SKIP_NESTED_FEATURES);
 
-        if (helper.getAdapter().getDatabaseMetadata().getSpatialReference().getSRID() == helper.getSRID()
-                || helper.isReprojectImplicitGeometries()
+        if (!helper.isReprojectImplicitGeometries()
+                || !helper.getAdapter().getDatabaseMetadata().getSpatialReference().isGeographic()
                 || !geometryInfo.hasImplicitGeometries()) {
             if (geometryInfo.hasGeometries()) {
                 geometryInfo.getGeometries().stream()

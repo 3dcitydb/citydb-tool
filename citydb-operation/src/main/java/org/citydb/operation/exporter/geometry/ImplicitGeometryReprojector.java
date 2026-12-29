@@ -24,9 +24,16 @@ import java.util.List;
 
 public class ImplicitGeometryReprojector extends DatabaseExporter {
     private static final int POINTS_PER_PROPERTY = 4;
+    private static final double DISTANCE_IN_DEGREES = 0.0001;
+    private static final double MAX_SCALE_RATIO_IN_DEGREES = 0.001;
+    private final boolean isGeographic;
+    private final double distance;
 
     public ImplicitGeometryReprojector(ExportHelper helper) throws SQLException {
         super(helper);
+        isGeographic = adapter.getDatabaseMetadata().getSpatialReference().isGeographic();
+        distance = isGeographic ? DISTANCE_IN_DEGREES : 1;
+
         Select select = Select.newInstance()
                 .select(adapter.getGeometryAdapter().getSpatialOperationHelper()
                         .transform(Placeholder.empty(), helper.getSRID()));
@@ -76,33 +83,62 @@ public class ImplicitGeometryReprojector extends DatabaseExporter {
     private List<Coordinate> getPoints(ImplicitGeometryProperty property) {
         Coordinate referencePoint = property.getReferencePoint().orElseThrow().getCoordinate();
         Matrix4x4 matrix = getTransformationMatrix(property);
-        double x = referencePoint.getX() + matrix.get(0, 3);
-        double y = referencePoint.getY() + matrix.get(1, 3);
-        double z = referencePoint.getZ() + matrix.get(2, 3);
+        double x = referencePoint.getX();
+        double y = referencePoint.getY();
+        double z = referencePoint.getZ();
+        if (isMoveTranslation(property)) {
+            x += matrix.get(0, 3);
+            y += matrix.get(1, 3);
+            z += matrix.get(2, 3);
+        }
+
         return List.of(Coordinate.of(x, y, z),
-                Coordinate.of(x + 1, y, z),
-                Coordinate.of(x, y + 1, z),
+                Coordinate.of(x + distance, y, z),
+                Coordinate.of(x, y + distance, z),
                 Coordinate.of(x, y, z + 1));
     }
 
     private void update(ImplicitGeometryProperty property, List<Coordinate> points) {
         Coordinate anchor = points.getFirst();
-        Matrix conversion = Matrix.identity(4, 4);
-        for (int i = 0; i < 3; i++) {
-            Coordinate point = points.get(i + 1);
-            conversion.set(0, i, point.getX() - anchor.getX())
-                    .set(1, i, point.getY() - anchor.getY())
-                    .set(2, i, point.getZ() - anchor.getZ());
+        Matrix matrix = getTransformationMatrix(property).copy();
+        if (isMoveTranslation(property)) {
+            // the translation is part of the anchor point, which becomes the new reference point
+            matrix.set(0, 3, 0)
+                    .set(1, 3, 0)
+                    .set(2, 3, 0);
         }
 
-        // the translation is part of the anchor point, which becomes the new reference point
-        Matrix matrix = getTransformationMatrix(property).copy()
-                .set(0, 3, 0)
-                .set(1, 3, 0)
-                .set(2, 3, 0);
+        if (isTransformMatrix(property)) {
+            Matrix conversion = Matrix.identity(4, 4);
+            for (int i = 0; i < 3; i++) {
+                Coordinate point = points.get(i + 1);
+                double length = i < 2 ? distance : 1;
+                conversion.set(0, i, (point.getX() - anchor.getX()) / length)
+                        .set(1, i, (point.getY() - anchor.getY()) / length)
+                        .set(2, i, (point.getZ() - anchor.getZ()) / length);
+            }
 
-        property.setTransformationMatrix(Matrix4x4.of(conversion.times(matrix)))
+            matrix = conversion.times(matrix);
+        }
+
+        property.setTransformationMatrix(Matrix4x4.of(matrix))
                 .setReferencePoint(Point.of(Coordinate.of(anchor.getX(), anchor.getY(), anchor.getZ())));
+    }
+
+    private boolean isMoveTranslation(ImplicitGeometryProperty property) {
+        Coordinate referencePoint = property.getReferencePoint().orElseThrow().getCoordinate();
+        return isTransformMatrix(property)
+                || (referencePoint.getX() == 0 && referencePoint.getY() == 0 && referencePoint.getZ() == 0);
+    }
+
+    private boolean isTransformMatrix(ImplicitGeometryProperty property) {
+        Matrix4x4 matrix = getTransformationMatrix(property);
+        return !isGeographic || Math.max(getScale(matrix, 0), getScale(matrix, 1)) <
+                MAX_SCALE_RATIO_IN_DEGREES * getScale(matrix, 2);
+    }
+
+    private double getScale(Matrix matrix, int row) {
+        return Math.hypot(Math.hypot(matrix.get(row, 0), matrix.get(row, 1)), matrix.get(row, 2));
     }
 
     private Matrix4x4 getTransformationMatrix(ImplicitGeometryProperty property) {

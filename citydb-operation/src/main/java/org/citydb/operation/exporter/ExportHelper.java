@@ -58,8 +58,8 @@ public class ExportHelper {
         schemaMapping = adapter.getSchemaAdapter().getSchemaMapping();
         targetSrs = adapter.getGeometryAdapter().getSrsHelper().getSpatialReference(options.getTargetSrs().orElse(null))
                 .orElse(adapter.getDatabaseMetadata().getSpatialReference());
-        SpatialReference databaseSrs = adapter.getDatabaseMetadata().getSpatialReference();
-        reprojectImplicitGeometries = databaseSrs.getSRID() != targetSrs.getSRID() && !databaseSrs.isGeographic();
+        reprojectImplicitGeometries = adapter.getDatabaseMetadata().getSpatialReference().getSRID() !=
+                targetSrs.getSRID();
         validityFilter = new ValidityFilter(options.getValidity());
         lodFilter = new LodFilter(options.getLodOptions().orElseGet(LodOptions::new));
         propertyFilter = new PropertyFilter(propertyProjection);
