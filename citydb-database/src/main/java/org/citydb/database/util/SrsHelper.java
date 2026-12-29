@@ -8,12 +8,18 @@ package org.citydb.database.util;
 import org.citydb.config.common.SrsReference;
 import org.citydb.core.exception.UncheckedException;
 import org.citydb.database.adapter.DatabaseAdapter;
+import org.citydb.database.srs.AxisOrder;
 import org.citydb.database.srs.SpatialReference;
 import org.citydb.database.srs.SpatialReferenceType;
 import org.citydb.database.srs.SrsException;
 import org.citydb.database.srs.SrsUnit;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
+import org.geotools.api.referencing.cs.AxisDirection;
+import org.geotools.api.referencing.cs.CoordinateSystem;
 import org.geotools.measure.Units;
+import org.geotools.referencing.CRS;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.measure.Unit;
 import java.sql.Connection;
@@ -22,6 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -38,8 +45,10 @@ public abstract class SrsHelper {
     private static final Pattern OGC_PATTERN = Pattern.compile("OGC:(CRS84h?)", Pattern.CASE_INSENSITIVE);
 
     protected final DatabaseAdapter adapter;
+    private final Logger logger = LoggerFactory.getLogger(SrsHelper.class);
     private final Map<String, Integer> identifiers = new ConcurrentHashMap<>();
     private final Map<String, SpatialReference> spatialReferences = new ConcurrentHashMap<>();
+    private final AtomicBoolean epsgWarningLogged = new AtomicBoolean();
 
     protected SrsHelper(DatabaseAdapter adapter) {
         this.adapter = adapter;
@@ -138,19 +147,7 @@ public abstract class SrsHelper {
         try {
             return identifiers.computeIfAbsent(identifier, k -> {
                 try {
-                    String candidate = k.toLowerCase(Locale.ROOT);
-                    if (candidate.startsWith("http")) {
-                        Matcher matcher = HTTP_COMPOUND_PATTERN.matcher(k);
-                        return parseSchema(HTTP_PATTERN, matcher.matches() ? matcher.group(1) : k);
-                    } else if (candidate.startsWith("urn")) {
-                        return parseSchema(URN_PATTERN, k);
-                    } else if (candidate.startsWith("epsg")) {
-                        return parseSchema(EPSG_PATTERN, k);
-                    } else if (candidate.startsWith("ogc")) {
-                        return parseSchema(OGC_PATTERN, k);
-                    }
-
-                    throw new SrsException("Unknown SRS identifier schema '" + k + "'.");
+                    return parseCode(getCode(k), k);
                 } catch (SrsException e) {
                     throw UncheckedException.wrap(e);
                 }
@@ -160,10 +157,26 @@ public abstract class SrsHelper {
         }
     }
 
-    private int parseSchema(Pattern pattern, String identifier) throws SrsException {
+    private String getCode(String identifier) throws SrsException {
+        String candidate = identifier.toLowerCase(Locale.ROOT);
+        if (candidate.startsWith("http")) {
+            Matcher matcher = HTTP_COMPOUND_PATTERN.matcher(identifier);
+            return getCode(HTTP_PATTERN, matcher.matches() ? matcher.group(1) : identifier);
+        } else if (candidate.startsWith("urn")) {
+            return getCode(URN_PATTERN, identifier);
+        } else if (candidate.startsWith("epsg")) {
+            return getCode(EPSG_PATTERN, identifier);
+        } else if (candidate.startsWith("ogc")) {
+            return getCode(OGC_PATTERN, identifier);
+        }
+
+        throw new SrsException("Unknown SRS identifier schema '" + identifier + "'.");
+    }
+
+    private String getCode(Pattern pattern, String identifier) throws SrsException {
         Matcher matcher = pattern.matcher(identifier);
         if (matcher.matches()) {
-            return parseCode(matcher.group(1), identifier);
+            return matcher.group(1);
         }
 
         throw new SrsException("Unsupported SRS identifier '" + identifier + "'.");
@@ -180,6 +193,49 @@ public abstract class SrsHelper {
             return Integer.parseInt(code);
         } catch (NumberFormatException e) {
             throw new SrsException("Failed to parse '" + code + "' as SRS code from '" + identifier + "'", e);
+        }
+    }
+
+    public AxisOrder getAxisOrder(String identifier) throws SrsException {
+        int srid = parseSRID(identifier);
+        String code = getCode(identifier);
+
+        // EPSG defines the SRIDs used for CRS84 and CRS84h as latitude first
+        return code.equalsIgnoreCase("CRS84") || code.equalsIgnoreCase("CRS84h")
+                ? AxisOrder.EAST_NORTH
+                : getAxisOrder(srid);
+    }
+
+    private AxisOrder getAxisOrder(int srid) {
+        try {
+            CoordinateSystem system = CRS.decode("EPSG:" + srid).getCoordinateSystem();
+            if (system.getDimension() > 1) {
+                // CRS.getAxisOrder ignores that axes can point south or west
+                AxisDirection first = system.getAxis(0).getDirection();
+                AxisDirection second = system.getAxis(1).getDirection();
+                if (first == AxisDirection.EAST && second == AxisDirection.NORTH) {
+                    return AxisOrder.EAST_NORTH;
+                } else if (first == AxisDirection.NORTH && second == AxisDirection.EAST) {
+                    return AxisOrder.NORTH_EAST;
+                }
+            }
+        } catch (Exception e) {
+            // GeoTools reports an unavailable EPSG database like an unknown code
+            if (!isEpsgAvailable() && !epsgWarningLogged.getAndSet(true)) {
+                logger.warn("Failed to unpack the EPSG database to the temporary directory. " +
+                        "The axis order of coordinate reference systems is unknown.");
+            }
+        }
+
+        return AxisOrder.UNKNOWN;
+    }
+
+    private boolean isEpsgAvailable() {
+        try {
+            CRS.decode("EPSG:4326");
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 
