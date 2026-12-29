@@ -35,6 +35,7 @@ public class ExportHelper {
     private final Connection connection;
     private final SchemaMapping schemaMapping;
     private final SpatialReference targetSrs;
+    private final boolean reprojectImplicitGeometries;
     private final ValidityFilter validityFilter;
     private final LodFilter lodFilter;
     private final PropertyFilter propertyFilter;
@@ -57,6 +58,8 @@ public class ExportHelper {
         schemaMapping = adapter.getSchemaAdapter().getSchemaMapping();
         targetSrs = adapter.getGeometryAdapter().getSrsHelper().getSpatialReference(options.getTargetSrs().orElse(null))
                 .orElse(adapter.getDatabaseMetadata().getSpatialReference());
+        SpatialReference databaseSrs = adapter.getDatabaseMetadata().getSpatialReference();
+        reprojectImplicitGeometries = databaseSrs.getSRID() != targetSrs.getSRID() && !databaseSrs.isGeographic();
         validityFilter = new ValidityFilter(options.getValidity());
         lodFilter = new LodFilter(options.getLodOptions().orElseGet(LodOptions::new));
         propertyFilter = new PropertyFilter(propertyProjection);
@@ -114,6 +117,10 @@ public class ExportHelper {
 
     public String getSrsIdentifier() {
         return targetSrs.getIdentifier();
+    }
+
+    public boolean isReprojectImplicitGeometries() {
+        return reprojectImplicitGeometries;
     }
 
     public String createId() {

@@ -18,8 +18,11 @@ public class FeatureHierarchyExporter extends DatabaseExporter {
 
     public FeatureHierarchyExporter(ExportHelper helper) throws SQLException {
         super(helper);
+        int srid = helper.isReprojectImplicitGeometries()
+                ? adapter.getDatabaseMetadata().getSpatialReference().getSRID()
+                : helper.getSRID();
         stmt = helper.getConnection().prepareStatement(
-                adapter.getSchemaAdapter().getFeatureHierarchyQuery(helper.getSRID()));
+                adapter.getSchemaAdapter().getFeatureHierarchyQuery(srid));
     }
 
     public Feature doExport(long id) throws ExportException, SQLException {

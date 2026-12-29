@@ -14,6 +14,7 @@ import org.citydb.operation.exporter.feature.FeatureExporter;
 import org.citydb.operation.exporter.feature.FeatureHierarchyExporter;
 import org.citydb.operation.exporter.geometry.GeometryExporter;
 import org.citydb.operation.exporter.geometry.ImplicitGeometryExporter;
+import org.citydb.operation.exporter.geometry.ImplicitGeometryReprojector;
 import org.citydb.operation.exporter.property.PropertyExporter;
 import org.citydb.sqlbuilder.schema.Table;
 
@@ -45,6 +46,8 @@ public class TableHelper {
                     exporter = new GeometryExporter(helper);
                 } else if (type == ImplicitGeometryExporter.class) {
                     exporter = new ImplicitGeometryExporter(helper);
+                } else if (type == ImplicitGeometryReprojector.class) {
+                    exporter = new ImplicitGeometryReprojector(helper);
                 } else if (type == AppearanceExporter.class) {
                     exporter = new AppearanceExporter(helper);
                 } else if (type == AddressExporter.class) {

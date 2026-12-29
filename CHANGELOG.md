@@ -54,6 +54,8 @@
   coordinates instead of those transformed with the `--transform` option.
 - Fixed an issue where the extent written to the output file by the `export` commands was not transformed with the
   `--transform` option.
+- Fixed an issue where implicit geometries were misplaced in exports with another CRS than that of the database, because
+  the transformation matrix was not adapted to the target CRS.
 - Fixed an issue where the `export cityjson` command rounded coordinates in degrees to 3 decimal places by default.
 - Fixed an issue where CityJSON exports contained no reference system if the SRS name cannot be used in CityJSON.
 - Fixed an issue where CityJSON exports contained no reference system if no features were exported or the first feature

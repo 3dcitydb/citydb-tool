@@ -64,6 +64,7 @@ public class EnvelopeHelper {
         GeometryInfo geometryInfo = feature.getGeometryInfo(GeometryInfo.Mode.SKIP_NESTED_FEATURES);
 
         if (helper.getAdapter().getDatabaseMetadata().getSpatialReference().getSRID() == helper.getSRID()
+                || helper.isReprojectImplicitGeometries()
                 || !geometryInfo.hasImplicitGeometries()) {
             if (geometryInfo.hasGeometries()) {
                 geometryInfo.getGeometries().stream()

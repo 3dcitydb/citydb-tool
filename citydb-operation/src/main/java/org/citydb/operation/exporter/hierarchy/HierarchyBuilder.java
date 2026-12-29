@@ -9,6 +9,7 @@ import org.citydb.model.common.Name;
 import org.citydb.model.feature.Feature;
 import org.citydb.model.property.Attribute;
 import org.citydb.model.property.DataType;
+import org.citydb.model.property.ImplicitGeometryProperty;
 import org.citydb.model.property.Property;
 import org.citydb.model.property.PropertyDescriptor;
 import org.citydb.model.property.RelationType;
@@ -19,6 +20,7 @@ import org.citydb.operation.exporter.appearance.AppearanceExporter;
 import org.citydb.operation.exporter.feature.FeatureExporter;
 import org.citydb.operation.exporter.geometry.GeometryExporter;
 import org.citydb.operation.exporter.geometry.ImplicitGeometryExporter;
+import org.citydb.operation.exporter.geometry.ImplicitGeometryReprojector;
 import org.citydb.operation.exporter.options.AppearanceOptions;
 import org.citydb.operation.exporter.property.PropertyExporter;
 import org.citydb.operation.exporter.property.PropertyStub;
@@ -259,7 +261,7 @@ public class HierarchyBuilder {
         }
     }
 
-    public Hierarchy build() {
+    public Hierarchy build() throws ExportException, SQLException {
         Feature root = hierarchy.getFeature(rootId);
         if (root != null) {
             helper.lookupAndPut(root);
@@ -272,6 +274,10 @@ public class HierarchyBuilder {
                             propertyBuilder.build(propertyStub, hierarchy));
                     iterator.remove();
                 }
+            }
+
+            if (helper.isReprojectImplicitGeometries()) {
+                reprojectImplicitGeometries();
             }
 
             for (Property<?> property : hierarchy.getProperties().values()) {
@@ -292,6 +298,16 @@ public class HierarchyBuilder {
         }
 
         return hierarchy;
+    }
+
+    private void reprojectImplicitGeometries() throws ExportException, SQLException {
+        List<ImplicitGeometryProperty> properties = hierarchy.getProperties().values().stream()
+                .filter(ImplicitGeometryProperty.class::isInstance)
+                .map(ImplicitGeometryProperty.class::cast)
+                .toList();
+        if (!properties.isEmpty()) {
+            tableHelper.getOrCreateExporter(ImplicitGeometryReprojector.class).reproject(properties);
+        }
     }
 
     private void removeFeature(long featureId, Set<Long> removedFeatureIds, Map<Long, Integer> referees,
