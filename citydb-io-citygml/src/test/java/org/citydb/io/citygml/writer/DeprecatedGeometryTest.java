@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -54,6 +55,12 @@ class DeprecatedGeometryTest {
             <core:relativeGMLGeometry>%s</core:relativeGMLGeometry>""".formatted(
             MULTI_SURFACE.replaceFirst("MultiSurface", "MultiSurface gml:id=\"template\""));
     private static final String TEMPLATE_REFERENCE = "<core:relativeGMLGeometry xlink:href=\"#template\"/>";
+
+    private static final String LOD3_SURFACE = "<bldg:lod3MultiSurface>" + MULTI_SURFACE + "</bldg:lod3MultiSurface>";
+    private static final String LOD3_CURVE = "<bldg:lod3TerrainIntersection>" + MULTI_CURVE + "</bldg:lod3TerrainIntersection>";
+    private static final String LOD4_SURFACE = LOD3_SURFACE.replace("lod3", "lod4");
+    private static final String LOD4_CURVE = "<bldg:lod4TerrainIntersection>"
+            + MULTI_CURVE.replaceFirst("MultiCurve", "MultiCurve gml:id=\"lod4Curve\"") + "</bldg:lod4TerrainIntersection>";
 
     @TempDir
     private Path tempDir;
@@ -112,6 +119,35 @@ class DeprecatedGeometryTest {
     }
 
     @Test
+    void lod4TerrainIntersectionCurveDoesNotReplaceLod3() throws Exception {
+        assertLod3(1, 1, false, "<bldg:Building>" + LOD3_SURFACE + LOD3_CURVE + LOD4_CURVE + "</bldg:Building>");
+        assertLod3(1, 0, false, "<bldg:Building>" + LOD4_CURVE
+                + nested("bldg:consistsOfBuildingPart/bldg:BuildingPart", LOD3_SURFACE) + "</bldg:Building>");
+        assertLod3(0, 1, true, "<bldg:Building>" + LOD4_CURVE + "</bldg:Building>");
+        assertLod3(1, 1, true, "<bldg:Building>" + LOD3_CURVE + LOD4_SURFACE + LOD4_CURVE + "</bldg:Building>");
+        assertLod3(1, 0, false, "<bldg:Building>" + LOD3_CURVE + LOD4_SURFACE + "</bldg:Building>");
+    }
+
+    @Test
+    void unsupportedLod4DoesNotReplaceLod3() throws Exception {
+        String point = "<gml:Point srsDimension=\"3\"><gml:pos>0 0 4</gml:pos></gml:Point>";
+        assertLod3(1, 0, false, "<frn:CityFurniture><frn:lod3Geometry>" + MULTI_SURFACE + "</frn:lod3Geometry>"
+                + "<frn:lod4Geometry>" + point + "</frn:lod4Geometry></frn:CityFurniture>");
+
+        for (String opening : List.of("Window", "Door")) {
+            assertLod3(1, 0, false, "<bldg:Building>" + LOD3_SURFACE
+                    + nested("bldg:boundedBy/bldg:WallSurface/bldg:opening/bldg:" + opening + "/bldg:lod4ImplicitRepresentation",
+                    IMPLICIT_GEOMETRY.formatted(TEMPLATE)) + "</bldg:Building>");
+        }
+
+        String output = exportLod4AsLod3("<frn:CityFurniture><frn:lod3Geometry>" + MULTI_SURFACE + "</frn:lod3Geometry>"
+                + "<frn:lod4ImplicitRepresentation>" + IMPLICIT_GEOMETRY.formatted(TEMPLATE)
+                + "</frn:lod4ImplicitRepresentation></frn:CityFurniture>");
+        assertEquals(0, count(output, "lod3MultiSurface"), output);
+        assertEquals(1, count(output, "lod3ImplicitRepresentation"), output);
+    }
+
+    @Test
     void exportsGroupGeometryToCityGML1() throws Exception {
         String output = export(CityGMLVersion.v1_0, "<frn:CityFurniture gml:id=\"member\"/>",
                 "<grp:CityObjectGroup><grp:groupMember xlink:href=\"#member\"/><grp:geometry>" + MULTI_SURFACE
@@ -157,7 +193,26 @@ class DeprecatedGeometryTest {
         return content;
     }
 
+    private void assertLod3(int surfaces, int curves, boolean usesLod4Curve, String cityObject) throws Exception {
+        String output = exportLod4AsLod3(cityObject);
+        assertEquals(surfaces, count(output, "lod3MultiSurface"), output);
+        assertEquals(curves, count(output, "lod3TerrainIntersectionCurve"), output);
+        assertEquals(usesLod4Curve, output.contains("gml:id=\"lod4Curve\""), output);
+    }
+
+    private int count(String output, String element) {
+        return output.split("</(\\w+:)?" + element + ">", -1).length - 1;
+    }
+
+    private String exportLod4AsLod3(String cityObject) throws Exception {
+        return export(new CityGMLFormatOptions().setVersion(CityGMLVersion.v3_0).setUseLod4AsLod3(true), cityObject);
+    }
+
     private String export(CityGMLVersion version, String... cityObjects) throws Exception {
+        return export(new CityGMLFormatOptions().setVersion(version), cityObjects);
+    }
+
+    private String export(CityGMLFormatOptions formatOptions, String... cityObjects) throws Exception {
         Path input = tempDir.resolve("input.gml");
         Files.writeString(input, """
                 <core:CityModel xmlns:core="http://www.opengis.net/citygml/2.0"
@@ -190,7 +245,7 @@ class DeprecatedGeometryTest {
 
         WriteOptions options = new WriteOptions()
                 .setTempDirectory(tempDir)
-                .setFormatOptions(ConfigObject.<OutputFormatOptions>of(new CityGMLFormatOptions().setVersion(version)));
+                .setFormatOptions(ConfigObject.<OutputFormatOptions>of(formatOptions));
 
         Path output = tempDir.resolve("output.gml");
         try (RegularOutputFile outputFile = new RegularOutputFile(output);

@@ -29,7 +29,8 @@
   attributes nested in a generic attribute set.
 - Fixed surface data and texture coordinates being lost during import, mainly from global appearances.
 - Fixed attributes nested more than two levels deep being assigned to the wrong parent during import.
-- Fixed geometries or entire features being lost during import with `--use-lod4-as-lod3`.
+- Fixed geometries or entire features being lost during import, and LoD3 geometries being lost during export, with
+  `--use-lod4-as-lod3`.
 - Fixed city object groups being imported with wrong members when using the `--lod` option, and CityJSON imports not
   skipping groups without members.
 - Fixed polygons with reversed orientation being exported with the wrong orientation, and their texture coordinates

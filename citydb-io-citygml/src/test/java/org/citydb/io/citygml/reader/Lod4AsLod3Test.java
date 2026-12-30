@@ -140,13 +140,20 @@ public class Lod4AsLod3Test {
                 + "</bldg:lod3MultiSurface>" + LOD4_IMPLICIT_WINDOW + "</bldg:Building>"));
     }
 
-    // A terrain intersection curve does not replace the other LoD3 geometries.
     @Test
-    void lod4TerrainIntersectionCurveKeepsLod3() throws Exception {
-        String curve = "<gml:MultiCurve><gml:curveMember>" + CURVE + "</gml:curveMember></gml:MultiCurve>";
-        assertEquals(Map.of("B", "3:curves=1,3:z=3.0"), read("<bldg:Building gml:id=\"B\">"
-                + "<bldg:lod3MultiSurface>" + MULTI_SURFACE.formatted(3) + "</bldg:lod3MultiSurface>"
-                + "<bldg:lod4TerrainIntersection>" + curve + "</bldg:lod4TerrainIntersection></bldg:Building>"));
+    void lod4TerrainIntersectionCurveDoesNotReplaceLod3() throws Exception {
+        String curve = "<bldg:lod%1$dTerrainIntersection><gml:MultiCurve>%2$s</gml:MultiCurve></bldg:lod%1$dTerrainIntersection>";
+        String member = "<gml:curveMember>" + CURVE + "</gml:curveMember>";
+        String lod3Curve = curve.formatted(3, member + member);
+        String lod4Curve = curve.formatted(4, member);
+        String lod3 = "<bldg:lod3MultiSurface>" + MULTI_SURFACE.formatted(3) + "</bldg:lod3MultiSurface>";
+        String lod4 = "<bldg:lod4MultiSurface>" + MULTI_SURFACE.formatted(4) + "</bldg:lod4MultiSurface>";
+
+        assertEquals(Map.of("A", "3:z=3.0", "B", "3:curves=2,3:z=3.0", "C", "3:curves=1", "D", "3:curves=1,3:z=4.0"),
+                read("<bldg:Building gml:id=\"A\">" + lod3 + lod4Curve + "</bldg:Building>"
+                        + "<bldg:Building gml:id=\"B\">" + lod3 + lod3Curve + lod4Curve + "</bldg:Building>"
+                        + "<bldg:Building gml:id=\"C\">" + lod4Curve + "</bldg:Building>"
+                        + "<bldg:Building gml:id=\"D\">" + lod3 + lod4 + lod3Curve + lod4Curve + "</bldg:Building>"));
     }
 
     private String readFurniture(String lod4Geometry, boolean withLod3) throws Exception {

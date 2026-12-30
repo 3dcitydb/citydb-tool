@@ -125,7 +125,7 @@ public class ModelSerializerHelper {
     }
 
     public boolean isUseLod4AsLod3() {
-        return preprocessor.hasDeprecatedLod4Geometry();
+        return preprocessor.isUseLod4AsLod3();
     }
 
     public boolean isMapLod0RoofEdge() {

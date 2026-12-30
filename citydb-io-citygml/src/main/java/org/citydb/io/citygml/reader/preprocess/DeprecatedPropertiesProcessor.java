@@ -51,6 +51,7 @@ import org.citygml4j.core.visitor.ObjectWalker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.xmlobjects.copy.Copier;
+import org.xmlobjects.gml.model.GMLObject;
 import org.xmlobjects.gml.model.geometry.AbstractGeometry;
 import org.xmlobjects.gml.model.geometry.GeometryProperty;
 import org.xmlobjects.gml.model.geometry.aggregates.*;
@@ -113,9 +114,12 @@ public class DeprecatedPropertiesProcessor {
     boolean process(AbstractFeature feature) {
         if (useLod4AsLod3) {
             GeometryInfo geometryInfo = feature.getGeometryInfo(true);
-            if ((geometryInfo.hasGeometries(3) || geometryInfo.hasImplicitGeometries(3))
-                    && hasSupportedLod4Geometries(geometryInfo)) {
-                lod3Filter.filter(feature);
+            if (geometryInfo.hasGeometries(3) || geometryInfo.hasImplicitGeometries(3)) {
+                if (hasSupportedLod4Geometries(geometryInfo)) {
+                    lod3Filter.filter(feature);
+                } else {
+                    removeLod4TerrainIntersectionCurves(geometryInfo);
+                }
             }
         }
 
@@ -136,6 +140,14 @@ public class DeprecatedPropertiesProcessor {
                 .anyMatch(property -> !isTerrainIntersectionCurve(property) && isSupportedLod4Geometry(property))
                 || geometryInfo.getImplicitGeometries(4).stream()
                 .anyMatch(property -> !(property.getParent(AbstractFeature.class) instanceof AbstractFillingSurface));
+    }
+
+    private void removeLod4TerrainIntersectionCurves(GeometryInfo geometryInfo) {
+        for (GeometryProperty<?> property : geometryInfo.getGeometries(4)) {
+            if (isTerrainIntersectionCurve(property) && property.getParent() instanceof GMLObject parent) {
+                parent.unsetProperty(property, true);
+            }
+        }
     }
 
     private boolean isTerrainIntersectionCurve(GeometryProperty<?> property) {
