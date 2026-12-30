@@ -140,6 +140,15 @@ public class Lod4AsLod3Test {
                 + "</bldg:lod3MultiSurface>" + LOD4_IMPLICIT_WINDOW + "</bldg:Building>"));
     }
 
+    // A terrain intersection curve does not replace the other LoD3 geometries.
+    @Test
+    void lod4TerrainIntersectionCurveKeepsLod3() throws Exception {
+        String curve = "<gml:MultiCurve><gml:curveMember>" + CURVE + "</gml:curveMember></gml:MultiCurve>";
+        assertEquals(Map.of("B", "3:curves=1,3:z=3.0"), read("<bldg:Building gml:id=\"B\">"
+                + "<bldg:lod3MultiSurface>" + MULTI_SURFACE.formatted(3) + "</bldg:lod3MultiSurface>"
+                + "<bldg:lod4TerrainIntersection>" + curve + "</bldg:lod4TerrainIntersection></bldg:Building>"));
+    }
+
     private String readFurniture(String lod4Geometry, boolean withLod3) throws Exception {
         return read("<frn:CityFurniture gml:id=\"F\">" + (withLod3 ? LOD3_GEOMETRY : "")
                 + "<frn:lod4Geometry>" + lod4Geometry + "</frn:lod4Geometry></frn:CityFurniture>").get("F");
