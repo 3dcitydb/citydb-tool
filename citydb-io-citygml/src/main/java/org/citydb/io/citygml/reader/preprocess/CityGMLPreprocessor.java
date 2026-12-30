@@ -5,6 +5,7 @@
 
 package org.citydb.io.citygml.reader.preprocess;
 
+import org.citydb.core.cache.PersistentMapStore;
 import org.citydb.core.concurrent.CountLatch;
 import org.citydb.core.concurrent.ExecutorHelper;
 import org.citydb.core.file.InputFile;
@@ -34,6 +35,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 
 public class CityGMLPreprocessor {
+    private final PersistentMapStore store;
     private final GlobalAppearanceConverter appearanceConverter;
     private final ImplicitGeometryResolver implicitGeometryResolver;
     private final GeometryReferenceResolver globalReferenceResolver;
@@ -48,7 +50,8 @@ public class CityGMLPreprocessor {
     private Throwable exception;
     private volatile boolean shouldRun = true;
 
-    public CityGMLPreprocessor() {
+    public CityGMLPreprocessor(PersistentMapStore store) {
+        this.store = store;
         Copier copier = CopierBuilder.newCopier();
         appearanceConverter = new GlobalAppearanceConverter(copier);
         implicitGeometryResolver = new ImplicitGeometryResolver();
@@ -171,7 +174,7 @@ public class CityGMLPreprocessor {
                 }
 
                 if (shouldRun && !cityObjectGroups.isEmpty()) {
-                    CityObjectGroupRemover groupRemover = new CityObjectGroupRemover(cityObjectGroups);
+                    CityObjectGroupRemover groupRemover = new CityObjectGroupRemover(cityObjectGroups, store);
                     propertiesProcessor.withCityObjectGroupRemover(groupRemover);
                     if (lodFilter != null) {
                         lodFilter.withCityObjectGroupRemover(groupRemover);

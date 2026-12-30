@@ -5,6 +5,7 @@
 
 package org.citydb.io.citygml.reader.preprocess;
 
+import org.citydb.core.cache.PersistentMapStore;
 import org.citydb.io.citygml.reader.util.FeatureHelper;
 import org.citygml4j.core.model.cityobjectgroup.CityObjectGroup;
 import org.citygml4j.core.model.cityobjectgroup.RoleProperty;
@@ -13,17 +14,18 @@ import org.citygml4j.core.model.core.AbstractFeature;
 import org.citygml4j.core.visitor.ObjectWalker;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 public class CityObjectGroupRemover {
     private final ConcurrentLinkedQueue<CityObjectGroup> groups;
-    private final Set<String> removedIds = ConcurrentHashMap.newKeySet();
+    private final Set<String> removedIds;
     private final MemberProcessor memberProcessor = new MemberProcessor();
 
-    CityObjectGroupRemover(ConcurrentLinkedQueue<CityObjectGroup> groups) {
+    CityObjectGroupRemover(ConcurrentLinkedQueue<CityObjectGroup> groups, PersistentMapStore store) {
         this.groups = groups;
+        removedIds = Collections.newSetFromMap(store.getOrCreateMap("removed-ids"));
     }
 
     Collection<CityObjectGroup> getCityObjectGroups() {
@@ -48,10 +50,6 @@ public class CityObjectGroupRemover {
             // removing an empty group can leave its parent group empty
             groups.removeIf(this::removeIfEmpty);
         } while (!removedIds.isEmpty());
-    }
-
-    void clear() {
-        removedIds.clear();
     }
 
     private void removeReferences(CityObjectGroup group) {

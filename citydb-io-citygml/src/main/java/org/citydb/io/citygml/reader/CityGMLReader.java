@@ -81,7 +81,7 @@ public class CityGMLReader extends FeatureReader {
 
         factory = CityGMLReaderFactory.newInstance(cityGMLContext, options, formatOptions);
         filter = options.getFilter().orElseGet(Filter::acceptAll);
-        preprocessor = new CityGMLPreprocessor()
+        preprocessor = new CityGMLPreprocessor(store)
                 .resolveCrossLodReferences(formatOptions.isResolveCrossLodReferences())
                 .createCityObjectRelations(formatOptions.isCreateCityObjectRelations())
                 .useLod4AsLod3(formatOptions.isUseLod4AsLod3())

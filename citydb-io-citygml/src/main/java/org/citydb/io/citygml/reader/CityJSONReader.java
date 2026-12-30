@@ -75,7 +75,7 @@ public class CityJSONReader extends FeatureReader {
 
         factory = CityJSONReaderFactory.newInstance(cityJSONContext, options, formatOptions);
         filter = options.getFilter().orElseGet(Filter::acceptAll);
-        preprocessor = new CityJSONPreprocessor()
+        preprocessor = new CityJSONPreprocessor(store)
                 .setImplicitGeometryScope(options.getImplicitGeometryScope())
                 .setLodOptions(formatOptions.getLodOptions().orElse(null));
     }

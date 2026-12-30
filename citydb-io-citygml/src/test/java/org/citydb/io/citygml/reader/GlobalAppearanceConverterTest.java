@@ -5,6 +5,7 @@
 
 package org.citydb.io.citygml.reader;
 
+import org.citydb.core.cache.PersistentMapStore;
 import org.citydb.core.file.input.RegularInputFile;
 import org.citydb.io.citygml.CityGMLAdapter;
 import org.citydb.io.citygml.reader.options.LodOptions;
@@ -126,18 +127,17 @@ public class GlobalAppearanceConverterTest {
 
         CityGMLReaderFactory factory = CityGMLReaderFactory.newInstance(CityGMLContext.newInstance(),
                 options(), new CityGMLFormatOptions());
-        CityGMLPreprocessor preprocessor = new CityGMLPreprocessor()
-                .setGlobalAppearanceMode(GlobalAppearanceConverter.Mode.CHILD)
-                .setNumberOfThreads(1);
-        preprocessor.processGlobalObjects(new RegularInputFile(file), factory);
-
         AbstractFeature building;
-        try (CityGMLReader reader = factory.createReader(new RegularInputFile(file), factory.createInputFactory(),
-                "Appearance")) {
+        try (PersistentMapStore store = PersistentMapStore.builder().tempDirectory(tempDir).build();
+             CityGMLReader reader = factory.createReader(new RegularInputFile(file), factory.createInputFactory(),
+                     "Appearance")) {
+            CityGMLPreprocessor preprocessor = new CityGMLPreprocessor(store)
+                    .setGlobalAppearanceMode(GlobalAppearanceConverter.Mode.CHILD)
+                    .setNumberOfThreads(1);
+            preprocessor.processGlobalObjects(new RegularInputFile(file), factory);
             building = reader.next();
+            preprocessor.process(building, 0);
         }
-
-        preprocessor.process(building, 0);
 
         Map<String, Set<String>> targets = new HashMap<>();
         building.accept(new ObjectWalker() {

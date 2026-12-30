@@ -5,6 +5,7 @@
 
 package org.citydb.io.citygml.reader.preprocess;
 
+import org.citydb.core.cache.PersistentMapStore;
 import org.citydb.io.citygml.reader.options.LodOptions;
 import org.citydb.io.reader.options.ImplicitGeometryScope;
 import org.citygml4j.core.model.cityobjectgroup.CityObjectGroup;
@@ -19,11 +20,12 @@ public class CityJSONPreprocessor {
     private final ImplicitGeometryResolver implicitGeometryResolver;
     private final ReferenceResolver referenceResolver = DefaultReferenceResolver.newInstance();
     private final ConcurrentLinkedQueue<CityObjectGroup> cityObjectGroups = new ConcurrentLinkedQueue<>();
-    private final CityObjectGroupRemover groupRemover = new CityObjectGroupRemover(cityObjectGroups);
+    private final CityObjectGroupRemover groupRemover;
     private LodFilter lodFilter;
 
-    public CityJSONPreprocessor() {
+    public CityJSONPreprocessor(PersistentMapStore store) {
         implicitGeometryResolver = new ImplicitGeometryResolver();
+        groupRemover = new CityObjectGroupRemover(cityObjectGroups, store);
     }
 
     public ImplicitGeometryResolver getImplicitGeometryResolver() {
@@ -78,6 +80,5 @@ public class CityJSONPreprocessor {
 
     public void clear() {
         cityObjectGroups.clear();
-        groupRemover.clear();
     }
 }
