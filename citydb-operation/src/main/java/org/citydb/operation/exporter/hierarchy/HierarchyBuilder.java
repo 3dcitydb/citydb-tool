@@ -155,6 +155,10 @@ public class HierarchyBuilder {
                                           Map<Long, Integer> containers) {
         for (Map.Entry<Long, Feature> entry : hierarchy.getFeatures().entrySet()) {
             long featureId = entry.getKey();
+            if (propertyFilter.isRootOnly() && featureId != rootId) {
+                continue;
+            }
+
             List<PropertyStub> propertyStubs = !removedFeatureIds.contains(featureId)
                     ? this.propertyStubs.get(featureId)
                     : null;
@@ -222,6 +226,7 @@ public class HierarchyBuilder {
                 }
 
                 yield hasMembers
+                        || propertyStub.getAddressId() != null
                         || (decision == PropertyProjection.Decision.EXCLUDE_MEMBERS && propertyStub.hasValue());
             }
         };

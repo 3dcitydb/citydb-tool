@@ -8,7 +8,8 @@
 - Added ID lists to the `export`, `delete` and `import` commands for processing only the listed features. The IDs can
   be given directly or in a CSV file, either on the command line or in the JSON configuration.
 - Added the `"propertyOptions"` export configuration for excluding properties per feature type and for renaming
-  generic attributes. Rules defined for a feature type apply to its subtypes, and wildcards are supported.
+  generic attributes. Rules defined for a feature type apply to its subtypes, and wildcards are supported. Paths such as
+  `con:height.con:status` exclude or keep single nested properties.
 - Added support for property names containing a dot, escaped as `\.`, and for testing the value of a property with `@`
   in filter expressions.
 - Added support for more forms of SRS identifiers, such as `EPSG:25832+7837` and `OGC:CRS84h`.

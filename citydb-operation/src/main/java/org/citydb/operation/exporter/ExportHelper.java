@@ -62,7 +62,7 @@ public class ExportHelper {
                 targetSrs.getSRID();
         validityFilter = new ValidityFilter(options.getValidity());
         lodFilter = new LodFilter(options.getLodOptions().orElseGet(LodOptions::new));
-        propertyFilter = new PropertyFilter(propertyProjection);
+        propertyFilter = new PropertyFilter(propertyProjection, options.isPropertyOptionsForRootOnly());
         postprocessor = new Postprocessor(this);
         tableHelper = new TableHelper(this);
     }

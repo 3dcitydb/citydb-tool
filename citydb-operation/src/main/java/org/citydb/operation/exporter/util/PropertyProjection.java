@@ -24,6 +24,7 @@ import java.util.stream.Stream;
 
 public class PropertyProjection {
     private static final Name OBJECT_ID = Name.of("objectId", Namespaces.CORE);
+    private static final Name ADDRESS = Name.of("Address", Namespaces.CORE);
 
     private final SchemaMapping schemaMapping;
     private final TypeRules<Rule> rules;
@@ -195,12 +196,13 @@ public class PropertyProjection {
             List<Property> candidates = properties;
             for (int i = 0; i < pattern.size(); i++) {
                 if (i > 0) {
-                    if (candidates.stream().allMatch(this::hasTarget)) {
+                    if (candidates.stream().noneMatch(this::allowsMembers)) {
                         throw new RuleException("The path '" + name.trim() + "' of the feature type '" + typeName +
-                                "' must not lead into a feature, an address or a geometry.");
+                                "' must not lead into a feature or a geometry.");
                     }
 
                     candidates = candidates.stream()
+                            .filter(this::allowsMembers)
                             .flatMap(this::getMembers)
                             .toList();
                 }
@@ -216,11 +218,24 @@ public class PropertyProjection {
             }
         }
 
-        private boolean hasTarget(Property property) {
-            return property.getTargetFeature().isPresent() || property.getTargetGeometry().isPresent();
+        private boolean allowsMembers(Property property) {
+            return isAddress(property)
+                    || (property.getTargetFeature().isEmpty() && property.getTargetGeometry().isEmpty());
+        }
+
+        private boolean isAddress(Property property) {
+            return property.getTargetFeature()
+                    .map(FeatureType::getName)
+                    .filter(ADDRESS::equals)
+                    .isPresent();
         }
 
         private Stream<Property> getMembers(Property property) {
+            if (isAddress(property)) {
+                return property.getTargetFeature().orElseThrow().getProperties().values().stream()
+                        .filter(member -> !OBJECT_ID.equals(member.getName()));
+            }
+
             return Stream.concat(property.getProperties().values().stream(),
                     property.getType().map(DataType::getProperties).orElse(Map.of()).values().stream());
         }
