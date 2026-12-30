@@ -7,6 +7,7 @@ package org.citydb.io.citygml.reader;
 
 import org.citydb.core.file.InputFile;
 import org.citydb.io.citygml.reader.util.IdCreator;
+import org.citydb.io.citygml.transform.TransformerPipelineFactory;
 import org.citydb.io.reader.ReadException;
 import org.citydb.io.reader.ReadOptions;
 import org.citygml4j.xml.CityGMLContext;
@@ -17,8 +18,6 @@ import org.citygml4j.xml.reader.CityGMLReader;
 import org.citygml4j.xml.transform.TransformerPipeline;
 import org.xmlobjects.xml.TextContent;
 
-import javax.xml.transform.stream.StreamSource;
-import java.nio.file.Path;
 import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
@@ -91,11 +90,7 @@ public class CityGMLReaderFactory {
 
     private TransformerPipeline getTransformer(List<String> stylesheets) throws ReadException {
         try {
-            return TransformerPipeline.newInstance(stylesheets.stream()
-                    .map(Path::of)
-                    .map(Path::toFile)
-                    .map(StreamSource::new)
-                    .toArray(StreamSource[]::new));
+            return new TransformerPipelineFactory().createPipeline(stylesheets);
         } catch (Exception e) {
             throw new ReadException("Failed to build XSL transformation pipeline.", e);
         }

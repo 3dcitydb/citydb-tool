@@ -274,9 +274,8 @@ public class CityGMLChunkWriter {
             throw new WriteException("The writer has already been closed.");
         }
 
-        try {
+        try (writer) {
             writeFooter();
-            writer.close();
         } catch (IOException e) {
             throw new WriteException("Caused by:", e);
         } finally {

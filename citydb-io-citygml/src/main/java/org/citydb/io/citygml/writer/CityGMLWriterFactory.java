@@ -6,15 +6,14 @@
 package org.citydb.io.citygml.writer;
 
 import org.citydb.core.file.OutputFile;
+import org.citydb.io.citygml.transform.TransformerPipelineFactory;
 import org.citydb.io.writer.WriteException;
 import org.citydb.io.writer.WriteOptions;
 import org.citygml4j.xml.CityGMLContext;
 import org.citygml4j.xml.module.citygml.CoreModule;
 import org.citygml4j.xml.transform.TransformerPipeline;
 
-import javax.xml.transform.stream.StreamSource;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 
@@ -62,11 +61,7 @@ public class CityGMLWriterFactory {
 
     private TransformerPipeline getTransformer(List<String> stylesheets) throws WriteException {
         try {
-            return TransformerPipeline.newInstance(stylesheets.stream()
-                    .map(Path::of)
-                    .map(Path::toFile)
-                    .map(StreamSource::new)
-                    .toArray(StreamSource[]::new));
+            return new TransformerPipelineFactory().createPipeline(stylesheets);
         } catch (Exception e) {
             throw new WriteException("Failed to build XSL transformation pipeline.", e);
         }

@@ -44,6 +44,8 @@
 - Fixed CityJSON exports rounding coordinates in degrees to 3 decimal places by default.
 - Fixed missing reference systems in CityJSON exports.
 - Fixed template geometries being lost or written with the wrong LoD in CityJSON exports.
+- Fixed the `--xsl-transform` option failing on stylesheets that load other local files, writing content added to the
+  city model twice, and not writing stylesheet messages to the log file.
 
 ## [2.0.0] - 2026-12-09
 

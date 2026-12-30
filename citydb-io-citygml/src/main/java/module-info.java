@@ -2,6 +2,7 @@ module org.citydb.io.citygml {
     requires transitive org.citydb.io;
     requires transitive org.citygml4j.xml;
     requires transitive org.citygml4j.cityjson;
+    requires net.sf.saxon;
 
     exports org.citydb.io.citygml;
     exports org.citydb.io.citygml.adapter.address;
