@@ -21,7 +21,8 @@ import java.util.Objects;
 
 public class PropertyFilter {
     private static final Name IDENTIFIER = Name.of("identifier", Namespaces.CORE);
-    private static final Name CODE_SPACE = Name.of("codeSpace", Namespaces.CORE);
+    private static final List<Name> IDENTIFIER_CODE_SPACE = List.of(IDENTIFIER,
+            Name.of("codeSpace", Namespaces.CORE));
     private static final Name ENVELOPE = Name.of("envelope", Namespaces.CORE);
     private static final Name LAST_MODIFICATION_DATE = Name.of("lastModificationDate", Namespaces.CORE);
     private static final Name UPDATING_PERSON = Name.of("updatingPerson", Namespaces.CORE);
@@ -47,6 +48,10 @@ public class PropertyFilter {
         return projection.isExcluded(featureType, property);
     }
 
+    public PropertyProjection.Decision getDecision(Name featureType, List<Name> path) {
+        return projection.getDecision(featureType, path);
+    }
+
     public void removed(PropertyStub propertyStub) {
         if (propertyStub.getGeometryId() != null
                 || propertyStub.getImplicitGeometryId() != null
@@ -67,7 +72,7 @@ public class PropertyFilter {
                 Name type = feature.getFeatureType();
                 if (isExcluded(type, IDENTIFIER)) {
                     feature.setIdentifier(null).setIdentifierCodeSpace(null);
-                } else if (isExcluded(type, CODE_SPACE)) {
+                } else if (getDecision(type, IDENTIFIER_CODE_SPACE) == PropertyProjection.Decision.EXCLUDE) {
                     feature.setIdentifierCodeSpace(null);
                 }
 

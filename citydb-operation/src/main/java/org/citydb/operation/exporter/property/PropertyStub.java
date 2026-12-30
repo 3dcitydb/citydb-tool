@@ -13,6 +13,8 @@ import org.citydb.model.property.PropertyDescriptor;
 import org.citydb.model.property.RelationType;
 
 import java.time.OffsetDateTime;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 public class PropertyStub {
     private final Name name;
@@ -218,6 +220,47 @@ public class PropertyStub {
     public PropertyStub setGenericContentMimeType(String genericContentMimeType) {
         this.genericContentMimeType = genericContentMimeType;
         return this;
+    }
+
+    public boolean hasValue() {
+        return Stream.of(intValue, doubleValue, stringValue, timeStamp, uri, arrayValue, geometryId,
+                        implicitGeometryId, appearanceId, addressId, featureId, genericContent)
+                .anyMatch(Objects::nonNull);
+    }
+
+    public boolean hasValue(String column) {
+        return switch (column) {
+            case "val_int" -> intValue != null;
+            case "val_double" -> doubleValue != null;
+            case "val_string" -> stringValue != null;
+            case "val_timestamp" -> timeStamp != null;
+            case "val_uri" -> uri != null;
+            case "val_codespace" -> codeSpace != null;
+            case "val_uom" -> uom != null;
+            case "val_array" -> arrayValue != null;
+            case "val_lod" -> lod != null;
+            case "val_implicitgeom_refpoint" -> referencePoint != null;
+            case "val_content" -> genericContent != null;
+            case "val_content_mime_type" -> genericContentMimeType != null;
+            default -> false;
+        };
+    }
+
+    public void removeValue(String column) {
+        switch (column) {
+            case "val_int" -> intValue = null;
+            case "val_double" -> doubleValue = null;
+            case "val_string" -> stringValue = null;
+            case "val_timestamp" -> timeStamp = null;
+            case "val_uri" -> uri = null;
+            case "val_codespace" -> codeSpace = null;
+            case "val_uom" -> uom = null;
+            case "val_array" -> arrayValue = null;
+            case "val_lod" -> lod = null;
+            case "val_implicitgeom_refpoint" -> referencePoint = null;
+            case "val_content" -> genericContent = null;
+            case "val_content_mime_type" -> genericContentMimeType = null;
+        }
     }
 
     public PropertyDescriptor getDescriptor() {

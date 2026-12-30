@@ -5,18 +5,22 @@
 
 package org.citydb.operation.exporter.util;
 
+import org.citydb.database.schema.DataType;
 import org.citydb.database.schema.FeatureType;
+import org.citydb.database.schema.Property;
 import org.citydb.database.schema.SchemaMapping;
 import org.citydb.model.common.Name;
 import org.citydb.model.common.Namespaces;
 import org.citydb.model.common.PrefixedName;
 import org.citydb.operation.exporter.options.PropertyOptions;
 import org.citydb.operation.util.NamePattern;
+import org.citydb.operation.util.PathPattern;
 import org.citydb.operation.util.RuleException;
 import org.citydb.operation.util.TypeRules;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 public class PropertyProjection {
     private static final Name OBJECT_ID = Name.of("objectId", Namespaces.CORE);
@@ -26,7 +30,14 @@ public class PropertyProjection {
     private final Map<Name, Set<Name>> properties = new ConcurrentHashMap<>();
     private final Map<Name, Map<Name, Name>> renames = new ConcurrentHashMap<>();
 
-    private record Rule(List<NamePattern> exclude, List<NamePattern> keep, Map<Name, Name> rename) {
+    public enum Decision {
+        KEEP,
+        KEEP_MEMBERS,
+        EXCLUDE_MEMBERS,
+        EXCLUDE
+    }
+
+    private record Rule(List<PathPattern> exclude, List<PathPattern> keep, Map<Name, Name> rename) {
     }
 
     private PropertyProjection(SchemaMapping schemaMapping, TypeRules<Rule> rules) {
@@ -50,18 +61,27 @@ public class PropertyProjection {
     }
 
     public boolean isExcluded(Name featureType, Name property) {
-        if (property == null || OBJECT_ID.equals(property)) {
-            return false;
+        return property != null && getDecision(featureType, List.of(property)) == Decision.EXCLUDE;
+    }
+
+    public Decision getDecision(Name featureType, List<Name> path) {
+        List<PathPattern> exclude = rules.lookup(featureType, Rule::exclude);
+        if (exclude == null || exclude.isEmpty() || OBJECT_ID.equals(path.getFirst())) {
+            return Decision.KEEP;
         }
 
-        List<NamePattern> exclude = rules.lookup(featureType, Rule::exclude);
-        if (exclude == null || exclude.isEmpty()) {
-            return false;
+        List<PathPattern> keep = rules.lookup(featureType, Rule::keep);
+        if (keep == null) {
+            keep = List.of();
         }
 
-        boolean predefined = getProperties(featureType).contains(property);
-        return matches(exclude, property, predefined)
-                && !matches(rules.lookup(featureType, Rule::keep), property, predefined);
+        // the longer path wins, so that members can be excluded from a kept property and vice versa
+        boolean predefined = getProperties(featureType).contains(path.getFirst());
+        if (getMatchingSteps(exclude, path, predefined) > getMatchingSteps(keep, path, predefined)) {
+            return leadsBelow(keep, path, predefined) ? Decision.KEEP_MEMBERS : Decision.EXCLUDE;
+        } else {
+            return leadsBelow(exclude, path, predefined) ? Decision.EXCLUDE_MEMBERS : Decision.KEEP;
+        }
     }
 
     public Map<Name, Name> getRename(Name featureType) {
@@ -78,16 +98,15 @@ public class PropertyProjection {
         });
     }
 
-    private boolean matches(List<NamePattern> patterns, Name property, boolean predefined) {
-        if (patterns != null) {
-            for (NamePattern pattern : patterns) {
-                if (pattern.matches(property, predefined)) {
-                    return true;
-                }
-            }
-        }
+    private int getMatchingSteps(List<PathPattern> patterns, List<Name> path, boolean predefined) {
+        return patterns.stream()
+                .filter(pattern -> pattern.includes(path, predefined))
+                .mapToInt(PathPattern::size)
+                .max().orElse(0);
+    }
 
-        return false;
+    private boolean leadsBelow(List<PathPattern> patterns, List<Name> path, boolean predefined) {
+        return patterns.stream().anyMatch(pattern -> pattern.leadsBelow(path, predefined));
     }
 
     private Set<Name> getProperties(Name featureType) {
@@ -104,25 +123,25 @@ public class PropertyProjection {
     private static class Parser {
         private final PrefixedName typeName;
         private final SchemaMapping schemaMapping;
-        private final Set<Name> properties;
+        private final List<Property> properties;
 
         Parser(PrefixedName typeName, FeatureType featureType, SchemaMapping schemaMapping) {
             this.typeName = typeName;
             this.schemaMapping = schemaMapping;
 
-            properties = new HashSet<>(featureType.getProperties().keySet());
+            properties = new ArrayList<>(featureType.getProperties().values());
             for (FeatureType candidate : schemaMapping.getFeatureTypes()) {
                 if (candidate.isSubTypeOf(featureType)) {
-                    properties.addAll(candidate.getDeclaredProperties().keySet());
+                    properties.addAll(candidate.getDeclaredProperties().values());
                 }
             }
         }
 
-        List<NamePattern> parseExclude(List<String> names) throws RuleException {
-            List<NamePattern> patterns = parse(names);
+        List<PathPattern> parseExclude(List<String> names) throws RuleException {
+            List<PathPattern> patterns = parse(names);
             if (patterns != null) {
-                for (NamePattern pattern : patterns) {
-                    if (!pattern.hasWildcard() && pattern.matches(OBJECT_ID)) {
+                for (PathPattern pattern : patterns) {
+                    if (!pattern.hasWildcard() && pattern.includes(List.of(OBJECT_ID), true)) {
                         throw new RuleException("The property 'core:objectId' of the feature type '" + typeName +
                                 "' cannot be excluded.");
                     }
@@ -132,12 +151,12 @@ public class PropertyProjection {
             return patterns;
         }
 
-        List<NamePattern> parse(List<String> names) throws RuleException {
+        List<PathPattern> parse(List<String> names) throws RuleException {
             if (names == null) {
                 return null;
             }
 
-            List<NamePattern> patterns = new ArrayList<>(names.size());
+            List<PathPattern> patterns = new ArrayList<>(names.size());
             for (String name : names) {
                 patterns.add(parseProperty(name));
             }
@@ -158,21 +177,58 @@ public class PropertyProjection {
             return rename;
         }
 
-        private NamePattern parseProperty(String name) throws RuleException {
-            NamePattern pattern = NamePattern.of(name, schemaMapping);
-            if (!pattern.hasWildcard()
-                    && !pattern.isGeneric()
-                    && properties.stream().noneMatch(pattern::matches)) {
-                throw new RuleException("The property '" + name.trim() + "' is not defined for the feature type '" +
-                        typeName + "' or its subtypes.");
+        private PathPattern parseProperty(String name) throws RuleException {
+            PathPattern pattern = PathPattern.of(name, schemaMapping);
+            if (pattern.hasWildcard()) {
+                if (pattern.size() > 1) {
+                    throw new RuleException("The path '" + name.trim() + "' of the feature type '" + typeName +
+                            "' must not have wildcards.");
+                }
+            } else if (!pattern.getSteps().getFirst().isGeneric()) {
+                checkPath(name, pattern);
             }
 
             return pattern;
         }
 
+        private void checkPath(String name, PathPattern pattern) throws RuleException {
+            List<Property> candidates = properties;
+            for (int i = 0; i < pattern.size(); i++) {
+                if (i > 0) {
+                    if (candidates.stream().allMatch(this::hasTarget)) {
+                        throw new RuleException("The path '" + name.trim() + "' of the feature type '" + typeName +
+                                "' must not lead into a feature, an address or a geometry.");
+                    }
+
+                    candidates = candidates.stream()
+                            .flatMap(this::getMembers)
+                            .toList();
+                }
+
+                NamePattern step = pattern.getSteps().get(i);
+                candidates = candidates.stream()
+                        .filter(property -> step.matches(property.getName()))
+                        .toList();
+                if (candidates.isEmpty()) {
+                    throw new RuleException("The property '" + name.trim() + "' is not defined for the feature type '" +
+                            typeName + "' or its subtypes.");
+                }
+            }
+        }
+
+        private boolean hasTarget(Property property) {
+            return property.getTargetFeature().isPresent() || property.getTargetGeometry().isPresent();
+        }
+
+        private Stream<Property> getMembers(Property property) {
+            return Stream.concat(property.getProperties().values().stream(),
+                    property.getType().map(DataType::getProperties).orElse(Map.of()).values().stream());
+        }
+
         private Name parseGenericName(String name) throws RuleException {
-            NamePattern pattern = NamePattern.of(name, schemaMapping);
-            if (!pattern.isGeneric() || pattern.hasWildcard()) {
+            PathPattern path = PathPattern.of(name, schemaMapping);
+            NamePattern pattern = path.getSteps().getFirst();
+            if (path.size() > 1 || !pattern.isGeneric() || pattern.hasWildcard()) {
                 throw new RuleException("The name '" + name.trim() + "' of the feature type '" + typeName +
                         "' must be the name of a generic attribute without wildcard.");
             }

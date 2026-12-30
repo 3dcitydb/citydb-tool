@@ -5,6 +5,8 @@
 
 package org.citydb.operation.exporter.hierarchy;
 
+import org.citydb.database.schema.Column;
+import org.citydb.database.schema.Value;
 import org.citydb.model.common.Name;
 import org.citydb.model.common.Namespaces;
 import org.citydb.model.feature.Feature;
@@ -28,6 +30,7 @@ import org.citydb.operation.exporter.property.PropertyStub;
 import org.citydb.operation.exporter.util.ImplicitGeometryRegistry;
 import org.citydb.operation.exporter.util.LodFilter;
 import org.citydb.operation.exporter.util.PropertyFilter;
+import org.citydb.operation.exporter.util.PropertyProjection;
 import org.citydb.operation.exporter.util.TableHelper;
 import org.citydb.operation.exporter.util.ValidityFilter;
 
@@ -161,14 +164,17 @@ public class HierarchyBuilder {
 
             Name featureType = entry.getValue().getFeatureType();
             Set<Long> removedPropertyIds = new HashSet<>();
-            Map<Long, List<Long>> children = new HashMap<>();
+            Map<Long, List<PropertyStub>> children = new HashMap<>();
             for (PropertyStub propertyStub : propertyStubs) {
-                PropertyDescriptor descriptor = propertyStub.getDescriptor();
-                if (descriptor.getParentId() != 0) {
-                    children.computeIfAbsent(descriptor.getParentId(), v -> new ArrayList<>())
-                            .add(descriptor.getId());
-                } else if (propertyFilter.isExcluded(featureType, propertyStub.getName())) {
-                    removedPropertyIds.add(descriptor.getId());
+                long parentId = propertyStub.getDescriptor().getParentId();
+                if (parentId != 0) {
+                    children.computeIfAbsent(parentId, v -> new ArrayList<>()).add(propertyStub);
+                }
+            }
+
+            for (PropertyStub propertyStub : propertyStubs) {
+                if (propertyStub.getDescriptor().getParentId() == 0) {
+                    applyFilter(propertyStub, featureType, List.of(), children, removedPropertyIds);
                 }
             }
 
@@ -178,7 +184,8 @@ public class HierarchyBuilder {
 
             Deque<Long> parentIds = new ArrayDeque<>(removedPropertyIds);
             while (!parentIds.isEmpty()) {
-                for (long childId : children.getOrDefault(parentIds.pop(), List.of())) {
+                for (PropertyStub child : children.getOrDefault(parentIds.pop(), List.of())) {
+                    long childId = child.getDescriptor().getId();
                     if (removedPropertyIds.add(childId)) {
                         parentIds.push(childId);
                     }
@@ -197,6 +204,65 @@ public class HierarchyBuilder {
                 }
             }
         }
+    }
+
+    private boolean applyFilter(PropertyStub propertyStub, Name featureType, List<Name> parentPath,
+                                Map<Long, List<PropertyStub>> children, Set<Long> removedPropertyIds) {
+        List<Name> path = new ArrayList<>(parentPath);
+        path.add(propertyStub.getName());
+
+        PropertyProjection.Decision decision = propertyFilter.getDecision(featureType, path);
+        boolean keep = switch (decision) {
+            case KEEP -> true;
+            case EXCLUDE -> false;
+            case KEEP_MEMBERS, EXCLUDE_MEMBERS -> {
+                boolean hasMembers = removeExcludedValues(propertyStub, featureType, path);
+                for (PropertyStub child : children.getOrDefault(propertyStub.getDescriptor().getId(), List.of())) {
+                    hasMembers |= applyFilter(child, featureType, path, children, removedPropertyIds);
+                }
+
+                yield hasMembers
+                        || (decision == PropertyProjection.Decision.EXCLUDE_MEMBERS && propertyStub.hasValue());
+            }
+        };
+
+        if (!keep) {
+            removedPropertyIds.add(propertyStub.getDescriptor().getId());
+        }
+
+        return keep;
+    }
+
+    private boolean removeExcludedValues(PropertyStub propertyStub, Name featureType, List<Name> path) {
+        if (propertyStub.getDataType() == null) {
+            return false;
+        }
+
+        boolean hasValues = false;
+        for (org.citydb.database.schema.Property member : helper.getSchemaMapping()
+                .getDataType(propertyStub.getDataType().getName())
+                .getProperties().values()) {
+            String column = member.getJoin().isEmpty() ? getValueColumn(member) : null;
+            if (column != null && propertyStub.hasValue(column)) {
+                List<Name> memberPath = new ArrayList<>(path);
+                memberPath.add(member.getName());
+                if (propertyFilter.getDecision(featureType, memberPath) == PropertyProjection.Decision.EXCLUDE) {
+                    propertyStub.removeValue(column);
+                } else {
+                    hasValues = true;
+                }
+            }
+        }
+
+        return hasValues;
+    }
+
+    private String getValueColumn(org.citydb.database.schema.Property property) {
+        return property.getValue()
+                .or(() -> property.getType().flatMap(org.citydb.database.schema.DataType::getValue))
+                .flatMap(Value::getColumn)
+                .map(Column::getName)
+                .orElse(null);
     }
 
     private void loadResources() throws ExportException, SQLException {
