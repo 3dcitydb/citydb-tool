@@ -48,20 +48,14 @@ public class PropertyFilter {
             Name.of("country", Namespaces.CORE), address -> address.setCountry(null));
 
     private final PropertyProjection projection;
-    private final boolean rootOnly;
     private boolean hasRemovedGeometry;
 
-    public PropertyFilter(PropertyProjection projection, boolean rootOnly) {
+    public PropertyFilter(PropertyProjection projection) {
         this.projection = Objects.requireNonNull(projection, "The property projection must not be null.");
-        this.rootOnly = rootOnly;
     }
 
     public boolean isEnabled() {
         return !projection.isEmpty();
-    }
-
-    public boolean isRootOnly() {
-        return rootOnly;
     }
 
     public boolean isExcluded(Name featureType, Name property) {
@@ -86,17 +80,13 @@ public class PropertyFilter {
     }
 
     void apply(Feature feature) {
-        if (rootOnly) {
-            applyTo(feature);
-        } else {
-            feature.accept(new ModelWalker() {
-                @Override
-                public void visit(Feature feature) {
-                    applyTo(feature);
-                    super.visit(feature);
-                }
-            });
-        }
+        feature.accept(new ModelWalker() {
+            @Override
+            public void visit(Feature feature) {
+                applyTo(feature);
+                super.visit(feature);
+            }
+        });
     }
 
     private void applyTo(Feature feature) {

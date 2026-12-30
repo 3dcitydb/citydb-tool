@@ -52,8 +52,6 @@ public class ExportOptions {
     private Map<PrefixedName, PropertyOptions> propertyOptions;
 
     @JsonIgnore
-    private boolean propertyOptionsForRootOnly;
-    @JsonIgnore
     private Validity validity;
     @JsonIgnore
     private OutputFile outputFile;
@@ -135,15 +133,6 @@ public class ExportOptions {
 
     public ExportOptions setPropertyOptions(Map<PrefixedName, PropertyOptions> propertyOptions) {
         this.propertyOptions = propertyOptions;
-        return this;
-    }
-
-    public boolean isPropertyOptionsForRootOnly() {
-        return propertyOptionsForRootOnly;
-    }
-
-    public ExportOptions setPropertyOptionsForRootOnly(boolean propertyOptionsForRootOnly) {
-        this.propertyOptionsForRootOnly = propertyOptionsForRootOnly;
         return this;
     }
 
