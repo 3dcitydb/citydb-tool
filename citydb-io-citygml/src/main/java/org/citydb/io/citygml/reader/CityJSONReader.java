@@ -20,11 +20,13 @@ import org.citydb.io.reader.filter.Filter;
 import org.citydb.model.feature.Feature;
 import org.citygml4j.cityjson.CityJSONContext;
 import org.citygml4j.cityjson.CityJSONContextException;
+import org.citygml4j.core.model.cityobjectgroup.CityObjectGroup;
 import org.citygml4j.core.model.core.AbstractFeature;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.util.Iterator;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
@@ -110,17 +112,28 @@ public class CityJSONReader extends FeatureReader {
                 countLatch.increment();
                 service.execute(() -> {
                     try {
-                        Feature object = preprocessor.process(feature)
-                                ? helpers.get().getTopLevelFeature(feature)
-                                : null;
-                        if (object != null) {
-                            Filter.Result result = filter.test(object);
-                            if (result == Filter.Result.ACCEPT) {
-                                consumer.accept(object);
-                            } else if (result == Filter.Result.STOP) {
-                                shouldRun = false;
-                            }
+                        if (preprocessor.process(feature)) {
+                            process(feature, consumer, helpers.get());
                         }
+                    } catch (Throwable e) {
+                        shouldRun = false;
+                        exception = e;
+                    } finally {
+                        countLatch.decrement();
+                    }
+                });
+            }
+
+            countLatch.await();
+            preprocessor.postprocess();
+
+            Iterator<CityObjectGroup> iterator = preprocessor.getCityObjectGroups().iterator();
+            while (shouldRun && iterator.hasNext()) {
+                CityObjectGroup group = iterator.next();
+                countLatch.increment();
+                service.execute(() -> {
+                    try {
+                        process(group, consumer, helpers.get());
                     } catch (Throwable e) {
                         shouldRun = false;
                         exception = e;
@@ -139,7 +152,20 @@ public class CityJSONReader extends FeatureReader {
         } finally {
             service.shutdown();
             store.clear();
+            preprocessor.clear();
             exception = null;
+        }
+    }
+
+    private void process(AbstractFeature feature, Consumer<Feature> consumer, ModelBuilderHelper helper) throws Exception {
+        Feature object = helper.getTopLevelFeature(feature);
+        if (object != null) {
+            Filter.Result result = filter.test(object);
+            if (result == Filter.Result.ACCEPT) {
+                consumer.accept(object);
+            } else if (result == Filter.Result.STOP) {
+                shouldRun = false;
+            }
         }
     }
 

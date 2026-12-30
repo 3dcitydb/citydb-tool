@@ -12,22 +12,18 @@ import org.citygml4j.core.model.core.AbstractCityObjectReference;
 import org.citygml4j.core.model.core.AbstractFeature;
 import org.citygml4j.core.visitor.ObjectWalker;
 
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.List;
-import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 public class CityObjectGroupRemover {
     private final ConcurrentLinkedQueue<CityObjectGroup> groups;
-    private final Map<String, List<AbstractCityObjectReference>> groupParents = new ConcurrentHashMap<>();
-    private final Map<String, List<RoleProperty>> groupMembers = new ConcurrentHashMap<>();
+    private final Set<String> removedIds = ConcurrentHashMap.newKeySet();
     private final MemberProcessor memberProcessor = new MemberProcessor();
 
     CityObjectGroupRemover(ConcurrentLinkedQueue<CityObjectGroup> groups) {
         this.groups = groups;
-        preprocess();
     }
 
     Collection<CityObjectGroup> getCityObjectGroups() {
@@ -38,62 +34,64 @@ public class CityObjectGroupRemover {
         return !groups.isEmpty();
     }
 
-    private void preprocess() {
-        if (!groups.isEmpty()) {
-            int capacity = Math.min(10, groups.size());
-
-            for (CityObjectGroup group : groups) {
-                if (group.getGroupParent() != null && group.getGroupParent().getHref() != null) {
-                    String id = FeatureHelper.getIdFromReference(group.getGroupParent().getHref());
-                    groupParents.computeIfAbsent(id, v -> new ArrayList<>(capacity)).add(group.getGroupParent());
-                }
-
-                if (group.isSetGroupMembers()) {
-                    for (RoleProperty property : group.getGroupMembers()) {
-                        if (property.getObject() != null
-                                && property.getObject().getGroupMember() != null
-                                && property.getObject().getGroupMember().getHref() != null) {
-                            String id = FeatureHelper.getIdFromReference(property.getObject().getGroupMember().getHref());
-                            groupMembers.computeIfAbsent(id, v -> new ArrayList<>(capacity)).add(property);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     public void removeMembers(AbstractFeature feature) {
-        if (!groups.isEmpty()) {
-            feature.accept(memberProcessor);
-        }
+        feature.accept(memberProcessor);
     }
 
     public void postprocess() {
-        if (!groups.isEmpty()) {
-            groups.removeIf(group -> !group.isSetGroupMembers());
+        do {
+            if (!removedIds.isEmpty()) {
+                groups.forEach(this::removeReferences);
+                removedIds.clear();
+            }
+
+            // removing an empty group can leave its parent group empty
+            groups.removeIf(this::removeIfEmpty);
+        } while (!removedIds.isEmpty());
+    }
+
+    void clear() {
+        removedIds.clear();
+    }
+
+    private void removeReferences(CityObjectGroup group) {
+        if (isRemoved(group.getGroupParent())) {
+            group.setGroupParent(null);
+        }
+
+        if (group.isSetGroupMembers()) {
+            group.getGroupMembers().removeIf(this::isRemoved);
         }
     }
 
-    private class MemberProcessor extends ObjectWalker {
+    private boolean removeIfEmpty(CityObjectGroup group) {
+        if (group.isSetGroupMembers()) {
+            return false;
+        }
 
+        if (group.getId() != null) {
+            removedIds.add(group.getId());
+        }
+
+        return true;
+    }
+
+    private boolean isRemoved(RoleProperty property) {
+        return property.getObject() != null
+                && isRemoved(property.getObject().getGroupMember());
+    }
+
+    private boolean isRemoved(AbstractCityObjectReference reference) {
+        return reference != null
+                && reference.getHref() != null
+                && removedIds.contains(FeatureHelper.getIdFromReference(reference.getHref()));
+    }
+
+    private class MemberProcessor extends ObjectWalker {
         @Override
         public void visit(AbstractFeature feature) {
             if (feature.getId() != null) {
-                List<AbstractCityObjectReference> references = groupParents.remove(feature.getId());
-                if (references != null) {
-                    references.forEach(reference -> reference.getParent(CityObjectGroup.class).setGroupParent(null));
-                }
-
-                List<RoleProperty> properties = groupMembers.remove(feature.getId());
-                if (properties != null) {
-                    for (RoleProperty property : properties) {
-                        CityObjectGroup group = property.getParent(CityObjectGroup.class);
-                        group.getGroupMembers().remove(property);
-                        if (!group.isSetGroupMembers()) {
-                            visit((AbstractFeature) group);
-                        }
-                    }
-                }
+                removedIds.add(feature.getId());
             }
         }
     }
