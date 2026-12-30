@@ -3,74 +3,45 @@
 ## [Unreleased]
 
 ### Added
-- Added the `schema describe` command for showing the feature types and data types of the database schema with their
-  properties, supertypes and subtypes, either on the console or as JSON.
-- Added the `schema list` command for listing the feature types and data types, optionally as a tree.
+- Added the `schema list` and `schema describe` commands for listing the feature types and data types of the database
+  schema and for showing their properties, supertypes and subtypes.
 - Added ID lists to the `export`, `delete` and `import` commands for processing only the listed features. The IDs can
   be given directly or in a CSV file, either on the command line or in the JSON configuration.
-- Added API support for restricting database queries to a list of feature IDs with the new `FeatureIdTable`.
 - Added the `"propertyOptions"` export configuration for excluding properties per feature type and for renaming
   generic attributes. Rules defined for a feature type apply to its subtypes, and wildcards are supported.
-- Added support for property names containing a dot in filter expressions. The dot must be escaped as `\.`.
-- Added `@` for testing the value of a property in a condition on this property in filter expressions.
+- Added support for property names containing a dot, escaped as `\.`, and for testing the value of a property with `@`
+  in filter expressions.
 - Added support for more forms of SRS identifiers, such as `EPSG:25832+7837` and `OGC:CRS84h`.
-- Added API support for getting the axis order of a coordinate reference system with `SrsHelper.getAxisOrder`.
+- Added API support for restricting database queries to a list of feature IDs and for getting the axis order of a
+  coordinate reference system.
 
 ### Changed
-- **Breaking**: The API for reading ID lists from CSV files changed: `IdList` was replaced by `IdListReader`,
-  `IdListException` by `CsvException`, and `IdListPreviewer` was removed.
+- **Breaking**: The API for reading ID lists from CSV files changed: `IdListReader` and `CsvException` replace `IdList`
+  and `IdListException`, and `IdListPreviewer` was removed.
 - The `--id` option of the `import` commands no longer discards the other filter options of a configuration file but is
   combined with them.
 - Input files found in a directory, with a glob pattern or in a ZIP file are now processed in alphabetical order.
 
 ### Fixed
-- Fixed an issue where property names that must be quoted in filter expressions, such as names with spaces or hyphens,
-  were written without or with misplaced quotes.
-- Fixed an issue where a backslash in a quoted property name was dropped in filter expressions.
-- Fixed an issue where `S_DWITHIN` and `S_BEYOND` predicates with a distance of 0 were written without the distance.
-- Fixed an issue where the LoD filter of the `export` command removed nested features without geometry, such as
-  storeys, when it removed geometry elsewhere in the same feature.
-- Fixed an issue where the `export` command failed if a nested feature that is excluded by the validity settings, such
-  as a terminated subfeature, references its top-level feature.
-- Fixed an issue where surface data was lost during import when it was referenced via XLink but defined in an
-  appearance excluded by the theme filter.
-- Fixed an issue where properties nested more than two levels deep were assigned to the wrong parent during import,
-  which flattened the hierarchy of nested attributes.
-- Fixed an issue where geometries or entire top-level features were lost during import when using `--use-lod4-as-lod3`,
-  for example if the LoD4 is a single surface or curve, or cannot be converted to LoD3.
-- Fixed an issue where texture coordinates were lost during import when a texture of a global appearance has several
-  targets for the same polygon.
-- Fixed an issue where surface data shared by several global appearances was imported for only one of them.
-- Fixed an issue where the texture coordinates of polygons with reversed orientation were imported in the wrong order.
-- Fixed an issue where a filter on a generic attribute of a feature also matched attributes with the same name that
-  are nested in another generic attribute, such as a generic attribute set.
-- Fixed an issue where the `info` command listed attributes nested in a generic attribute set as generic attributes
-  of the feature type.
-- Fixed an issue where `generatedAt` in the JSON output of the `info` command was given in local time instead of UTC.
-- Fixed an issue where features centered on the left or bottom edge of an auto-computed tiling extent were missing from
-  tiled exports.
-- Fixed an issue where exports with `--tile-dimension` failed if the auto-computed tiling extent has no width or height.
-- Fixed an issue where tiled exports without a tiling extent failed if no features match the query.
-- Fixed an issue where tiled exports were empty for coordinate reference systems with north as the first axis.
-- Fixed an issue where the `--bbox` option of the `import` commands compared the bounding box with the original
-  coordinates instead of those transformed with the `--transform` option.
-- Fixed an issue where the extent written to the output file by the `export` commands was not transformed with the
-  `--transform` option.
-- Fixed an issue where implicit geometries were misplaced in exports with another CRS than that of the database, because
-  the transformation matrix was not adapted to the target CRS.
-- Fixed an issue where polygons with reversed orientation were exported with the wrong orientation.
-- Fixed an issue where geometries stored with a deprecated property, such as `lod4Geometry`, were missing in CityGML 1.0
-  exports, and implicit geometries were missing in CityGML 2.0 exports if the feature has no other deprecated geometry.
-- Fixed an issue where the `export cityjson` command rounded coordinates in degrees to 3 decimal places by default.
-- Fixed an issue where CityJSON exports contained no reference system if the SRS name cannot be used in CityJSON.
-- Fixed an issue where CityJSON exports contained no reference system if no features were exported or the first feature
-  has no envelope.
-- Fixed an issue where template geometries could be lost in CityJSON exports in JSON lines format.
-- Fixed an issue where template geometries were written with LoD4 in CityJSON exports in JSON lines format.
-- Fixed an issue where the WKT parser reported an unsupported token with an unreadable character instead of an
-  unexpected end of text for incomplete WKT input.
-- Fixed an issue where `export cityjson` with `--replace-templates` and `--no-json-lines` only wrote a geometry for the
-  first of several features sharing a template geometry.
+- Fixed filters with quoted property names, such as names with spaces, hyphens or backslashes, and `S_DWITHIN` and
+  `S_BEYOND` filters with a distance of 0.
+- Fixed filters on generic attributes and the `info` command not distinguishing between attributes of a feature and
+  attributes nested in a generic attribute set.
+- Fixed surface data and texture coordinates being lost during import, mainly from global appearances.
+- Fixed attributes nested more than two levels deep being assigned to the wrong parent during import.
+- Fixed geometries or entire features being lost during import with `--use-lod4-as-lod3`.
+- Fixed polygons with reversed orientation being exported with the wrong orientation, and their texture coordinates
+  being imported in the wrong order.
+- Fixed the `--transform` option being ignored by the `--bbox` filter of imports and for the extent of exported files.
+- Fixed the LoD filter of the `export` command removing nested features without geometry, such as storeys.
+- Fixed exports failing if a nested feature excluded by the validity settings references its top-level feature.
+- Fixed tiled exports with missing features, empty output or errors in several cases, for example for coordinate
+  reference systems with north as the first axis.
+- Fixed misplaced implicit geometries in exports with another CRS than that of the database.
+- Fixed missing deprecated geometries, such as `lod4Geometry`, in CityGML 2.0 and 1.0 exports.
+- Fixed CityJSON exports rounding coordinates in degrees to 3 decimal places by default.
+- Fixed missing reference systems in CityJSON exports.
+- Fixed template geometries being lost or written with the wrong LoD in CityJSON exports.
 
 ## [2.0.0] - 2026-12-09
 
