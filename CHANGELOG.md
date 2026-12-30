@@ -29,14 +29,13 @@
   attributes nested in a generic attribute set.
 - Fixed surface data and texture coordinates being lost during import, mainly from global appearances.
 - Fixed attributes nested more than two levels deep being assigned to the wrong parent during import.
-- Fixed geometries or entire features being lost during import, and LoD3 geometries being lost during export, with
-  `--use-lod4-as-lod3`.
-- Fixed city object groups being imported with wrong members when using the `--lod` option, and CityJSON imports not
-  skipping groups without members.
+- Fixed geometries or entire features being lost during import and export with `--use-lod4-as-lod3`.
+- Fixed city object groups being imported with wrong members when using the `--lod` option.
 - Fixed polygons with reversed orientation being exported with the wrong orientation, and their texture coordinates
   being imported in the wrong order.
 - Fixed the `--transform` option being ignored by the `--bbox` filter of imports and for the extent of exported files.
 - Fixed the LoD filter of the `export` command removing nested features without geometry, such as storeys.
+- Fixed the `minimum` and `maximum` LoD modes selecting an LoD that only has a terrain intersection curve.
 - Fixed exports failing if a nested feature excluded by the validity settings references its top-level feature.
 - Fixed tiled exports with missing features, empty output or errors in several cases, for example for coordinate
   reference systems with north as the first axis.

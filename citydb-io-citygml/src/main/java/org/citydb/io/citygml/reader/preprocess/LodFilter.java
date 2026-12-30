@@ -222,25 +222,25 @@ public class LodFilter {
         if (mode == Mode.KEEP || mode == Mode.REMOVE) {
             return lods;
         } else {
+            List<Integer> availableLods = geometryInfo.getLods().stream()
+                    .filter(lod -> lod >= 0 && lod < this.lods.length && this.lods[lod])
+                    .toList();
+            List<Integer> candidates = availableLods.stream()
+                    .filter(lod -> !hasOnlyTerrainIntersectionCurves(geometryInfo, lod))
+                    .toList();
+
             boolean[] lods = new boolean[this.lods.length];
-            int min = Integer.MAX_VALUE;
-            int max = -Integer.MAX_VALUE;
-
-            for (int lod : geometryInfo.getLods()) {
-                if (lod >= 0 && lod < lods.length && this.lods[lod]) {
-                    min = Math.min(lod, min);
-                    max = Math.max(lod, max);
-                }
-            }
-
-            if (mode == Mode.MAXIMUM && max != -Integer.MAX_VALUE) {
-                lods[max] = true;
-            } else if (mode == Mode.MINIMUM && min != Integer.MAX_VALUE) {
-                lods[min] = true;
-            }
+            (candidates.isEmpty() ? availableLods : candidates).stream()
+                    .min(mode == Mode.MINIMUM ? Comparator.naturalOrder() : Comparator.reverseOrder())
+                    .ifPresent(lod -> lods[lod] = true);
 
             return lods;
         }
+    }
+
+    private boolean hasOnlyTerrainIntersectionCurves(GeometryInfo geometryInfo, int lod) {
+        return !geometryInfo.hasImplicitGeometries(lod)
+                && geometryInfo.getGeometries(lod).stream().allMatch(FeatureHelper::isTerrainIntersectionCurve);
     }
 
     private static class ExtentUpdater extends ObjectWalker {

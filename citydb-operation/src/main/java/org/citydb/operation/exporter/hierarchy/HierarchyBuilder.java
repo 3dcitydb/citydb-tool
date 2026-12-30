@@ -6,6 +6,7 @@
 package org.citydb.operation.exporter.hierarchy;
 
 import org.citydb.model.common.Name;
+import org.citydb.model.common.Namespaces;
 import org.citydb.model.feature.Feature;
 import org.citydb.model.property.Attribute;
 import org.citydb.model.property.DataType;
@@ -35,6 +36,13 @@ import java.sql.SQLException;
 import java.util.*;
 
 public class HierarchyBuilder {
+    private static final Set<Name> TERRAIN_INTERSECTION_CURVES = Set.of(
+            Name.of("lod0TerrainIntersectionCurve", Namespaces.DEPRECATED),
+            Name.of("lod1TerrainIntersectionCurve", Namespaces.CORE),
+            Name.of("lod2TerrainIntersectionCurve", Namespaces.CORE),
+            Name.of("lod3TerrainIntersectionCurve", Namespaces.CORE),
+            Name.of("lod4TerrainIntersectionCurve", Namespaces.DEPRECATED));
+
     private final long rootId;
     private final ExportHelper helper;
     private final ImplicitGeometryRegistry implicitGeometryRegistry;
@@ -70,7 +78,7 @@ public class HierarchyBuilder {
         loadFeatures(rs);
         if (hierarchy.getFeature(rootId) != null) {
             if (lodFilter.requiresAvailableLods()) {
-                lodFilter.setAvailableLods(getLods());
+                setAvailableLods();
             }
 
             loadResources();
@@ -336,19 +344,24 @@ public class HierarchyBuilder {
         }
     }
 
-    private Set<String> getLods() {
+    private void setAvailableLods() {
         Set<String> lods = new HashSet<>();
+        Set<String> terrainIntersectionLods = new HashSet<>();
         for (List<PropertyStub> propertyStubs : this.propertyStubs.values()) {
             for (PropertyStub propertyStub : propertyStubs) {
                 if (propertyStub.getGeometryId() != null || propertyStub.getImplicitGeometryId() != null) {
                     String lod = propertyStub.getLod();
                     if (lod != null) {
-                        lods.add(lod);
+                        if (TERRAIN_INTERSECTION_CURVES.contains(propertyStub.getName())) {
+                            terrainIntersectionLods.add(lod);
+                        } else {
+                            lods.add(lod);
+                        }
                     }
                 }
             }
         }
 
-        return lods;
+        lodFilter.setAvailableLods(lods, terrainIntersectionLods);
     }
 }

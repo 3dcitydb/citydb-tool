@@ -137,29 +137,17 @@ public class DeprecatedPropertiesProcessor {
 
     private boolean hasSupportedLod4Geometries(GeometryInfo geometryInfo) {
         return geometryInfo.getGeometries(4).stream()
-                .anyMatch(property -> !isTerrainIntersectionCurve(property) && isSupportedLod4Geometry(property))
+                .anyMatch(property -> !FeatureHelper.isTerrainIntersectionCurve(property) && isSupportedLod4Geometry(property))
                 || geometryInfo.getImplicitGeometries(4).stream()
                 .anyMatch(property -> !(property.getParent(AbstractFeature.class) instanceof AbstractFillingSurface));
     }
 
     private void removeLod4TerrainIntersectionCurves(GeometryInfo geometryInfo) {
         for (GeometryProperty<?> property : geometryInfo.getGeometries(4)) {
-            if (isTerrainIntersectionCurve(property) && property.getParent() instanceof GMLObject parent) {
+            if (FeatureHelper.isTerrainIntersectionCurve(property) && property.getParent() instanceof GMLObject parent) {
                 parent.unsetProperty(property, true);
             }
         }
-    }
-
-    private boolean isTerrainIntersectionCurve(GeometryProperty<?> property) {
-        return property == switch (property.getParent()) {
-            case DeprecatedPropertiesOfAbstractBridge properties -> properties.getLod4TerrainIntersectionCurve();
-            case DeprecatedPropertiesOfAbstractBuilding properties -> properties.getLod4TerrainIntersectionCurve();
-            case DeprecatedPropertiesOfAbstractTunnel properties -> properties.getLod4TerrainIntersectionCurve();
-            case DeprecatedPropertiesOfBridgeConstructiveElement properties -> properties.getLod4TerrainIntersectionCurve();
-            case DeprecatedPropertiesOfCityFurniture properties -> properties.getLod4TerrainIntersectionCurve();
-            case DeprecatedPropertiesOfGenericOccupiedSpace properties -> properties.getLod4TerrainIntersectionCurve();
-            case null, default -> null;
-        };
     }
 
     private boolean isSupportedLod4Geometry(GeometryProperty<?> property) {

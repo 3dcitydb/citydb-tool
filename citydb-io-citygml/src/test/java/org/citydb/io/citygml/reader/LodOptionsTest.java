@@ -181,6 +181,21 @@ public class LodOptionsTest {
     }
 
     @Test
+    void terrainIntersectionCurveDoesNotDefineMinimumOrMaximumLod() throws Exception {
+        LodOptions minimum = new LodOptions().setMode(LodMode.MINIMUM);
+        LodOptions maximum = new LodOptions().setMode(LodMode.MAXIMUM);
+
+        assertEquals(List.of("Building A [3]"), readTerrainIntersection(maximum, List.of(3), List.of(4)));
+        assertEquals(List.of("Building A [2]"), readTerrainIntersection(maximum, List.of(2), List.of(3)));
+        assertEquals(List.of("Building A [2]"), readTerrainIntersection(minimum, List.of(2), List.of(1)));
+        assertEquals(List.of("Building A [4]"), readTerrainIntersection(maximum, List.of(3, 4), List.of(4)));
+        assertEquals(List.of("Building A [4]"), readTerrainIntersection(maximum, List.of(), List.of(3, 4)));
+        assertEquals(List.of("Building A [3]"), readTerrainIntersection(new LodOptions()
+                .withLod(3)
+                .setMode(LodMode.MAXIMUM), List.of(2), List.of(3)));
+    }
+
+    @Test
     void cityGMLForIntegration() throws Exception {
         // like cityGMLKeepLod, but B is returned although it has no LoD 2 geometry left
         assertEquals(List.of(
@@ -281,6 +296,51 @@ public class LodOptionsTest {
                 .getLodMapping().orElseThrow();
         assertEquals(LodMappingStrategy.MINIMUM, roundTrip.getStrategy());
         assertEquals(Map.of(2, "2.2"), roundTrip.getMappings());
+    }
+
+    private List<String> readTerrainIntersection(LodOptions lodOptions, List<Integer> surfaces, List<Integer> curves) throws Exception {
+        StringBuilder geometries = new StringBuilder();
+        for (int lod = 1; lod <= 4; lod++) {
+            if (surfaces.contains(lod)) {
+                geometries.append("""
+                        <bldg:lod%1$dMultiSurface>
+                          <gml:MultiSurface srsDimension="3">
+                            <gml:surfaceMember>
+                              <gml:Polygon>
+                                <gml:exterior>
+                                  <gml:LinearRing>
+                                    <gml:posList>0 0 0 1 0 0 1 1 0 0 1 0 0 0 0</gml:posList>
+                                  </gml:LinearRing>
+                                </gml:exterior>
+                              </gml:Polygon>
+                            </gml:surfaceMember>
+                          </gml:MultiSurface>
+                        </bldg:lod%1$dMultiSurface>
+                        """.formatted(lod));
+            }
+
+            if (curves.contains(lod)) {
+                geometries.append("""
+                        <bldg:lod%1$dTerrainIntersection>
+                          <gml:MultiCurve srsDimension="3">
+                            <gml:curveMember>
+                              <gml:LineString><gml:posList>0 0 0 1 1 0</gml:posList></gml:LineString>
+                            </gml:curveMember>
+                          </gml:MultiCurve>
+                        </bldg:lod%1$dTerrainIntersection>
+                        """.formatted(lod));
+            }
+        }
+
+        return read(new CityGMLAdapter(), "test.gml", """
+                <core:CityModel xmlns:core="http://www.opengis.net/citygml/2.0"
+                                xmlns:bldg="http://www.opengis.net/citygml/building/2.0"
+                                xmlns:gml="http://www.opengis.net/gml">
+                  <core:cityObjectMember>
+                    <bldg:Building gml:id="A">%s</bldg:Building>
+                  </core:cityObjectMember>
+                </core:CityModel>
+                """.formatted(geometries), lodOptions);
     }
 
     private LodOptions integrationOptions(int lod) {

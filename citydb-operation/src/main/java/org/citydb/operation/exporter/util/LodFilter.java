@@ -39,15 +39,20 @@ public class LodFilter {
         return mode == LodMode.MINIMUM || mode == LodMode.MAXIMUM;
     }
 
-    public void setAvailableLods(Collection<String> availableLods) {
+    public void setAvailableLods(Collection<String> availableLods, Collection<String> terrainIntersectionLods) {
         if (mode == LodMode.MINIMUM || mode == LodMode.MAXIMUM) {
-            targetLod = availableLods.stream()
-                    .filter(lod -> lods.isEmpty() || lods.contains(lod))
-                    .min(mode == LodMode.MINIMUM ? Comparator.naturalOrder() : Comparator.reverseOrder())
+            targetLod = getTargetLod(availableLods)
+                    .or(() -> getTargetLod(terrainIntersectionLods))
                     .orElse(null);
         } else {
             targetLod = null;
         }
+    }
+
+    private Optional<String> getTargetLod(Collection<String> availableLods) {
+        return availableLods.stream()
+                .filter(lod -> lods.isEmpty() || lods.contains(lod))
+                .min(mode == LodMode.MINIMUM ? Comparator.naturalOrder() : Comparator.reverseOrder());
     }
 
     boolean hasRemovedGeometry() {
