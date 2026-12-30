@@ -58,6 +58,7 @@
   `--transform` option.
 - Fixed an issue where implicit geometries were misplaced in exports with another CRS than that of the database, because
   the transformation matrix was not adapted to the target CRS.
+- Fixed an issue where polygons with reversed orientation were exported with the wrong orientation.
 - Fixed an issue where geometries stored with a deprecated property, such as `lod4Geometry`, were missing in CityGML 1.0
   exports, and implicit geometries were missing in CityGML 2.0 exports if the feature has no other deprecated geometry.
 - Fixed an issue where the `export cityjson` command rounded coordinates in degrees to 3 decimal places by default.

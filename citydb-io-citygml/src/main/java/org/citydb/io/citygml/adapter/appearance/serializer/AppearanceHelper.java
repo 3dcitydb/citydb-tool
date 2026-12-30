@@ -15,6 +15,7 @@ import org.citydb.model.common.Child;
 import org.citydb.model.common.Matrix3x4;
 import org.citydb.model.geometry.Geometry;
 import org.citydb.model.geometry.LinearRing;
+import org.citydb.model.geometry.Polygon;
 import org.citydb.model.geometry.Surface;
 import org.citydb.model.geometry.TriangulatedSurface;
 import org.citygml4j.core.model.appearance.*;
@@ -117,9 +118,11 @@ public class AppearanceHelper {
                 String surfaceId = root instanceof TriangulatedSurface
                         ? root.getOrCreateObjectId()
                         : parent.getOrCreateObjectId();
+
+                boolean isReversed = parent instanceof Polygon polygon && polygon.isReversed();
                 textureCoordinates.computeIfAbsent(surfaceId, t -> new TexCoordList())
                         .getTextureCoordinates()
-                        .add(new TextureCoordinates(getTextureCoordinates(v), "#" + ringId));
+                        .add(new TextureCoordinates(getTextureCoordinates(isReversed ? v.reversed() : v), "#" + ringId));
             }
         });
 

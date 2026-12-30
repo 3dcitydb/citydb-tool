@@ -135,11 +135,11 @@ public class GeometryHelper {
 
     private Polygon getPolygon(org.citydb.model.geometry.Polygon source, int dimension) {
         if (source != null) {
-            Polygon target = new Polygon(getLinearRing(source.getExteriorRing(), dimension));
+            Polygon target = new Polygon(getLinearRing(source.getExteriorRing(), dimension, source.isReversed()));
             source.getObjectId().ifPresent(target::setId);
             if (source.hasInteriorRings()) {
                 for (org.citydb.model.geometry.LinearRing ring : source.getInteriorRings()) {
-                    target.getInterior().add(new AbstractRingProperty(getLinearRing(ring, dimension)));
+                    target.getInterior().add(new AbstractRingProperty(getLinearRing(ring, dimension, source.isReversed())));
                 }
             }
 
@@ -339,8 +339,8 @@ public class GeometryHelper {
         return new Triangle(new AbstractRingProperty(ring));
     }
 
-    private LinearRing getLinearRing(org.citydb.model.geometry.LinearRing source, int dimension) {
-        LinearRing target = new LinearRing(getPositionList(source.getPoints(), dimension));
+    private LinearRing getLinearRing(org.citydb.model.geometry.LinearRing source, int dimension, boolean isReversed) {
+        LinearRing target = getLinearRing(isReversed ? source.getPoints().reversed() : source.getPoints(), dimension);
         source.getObjectId().ifPresent(target::setId);
         return target;
     }
