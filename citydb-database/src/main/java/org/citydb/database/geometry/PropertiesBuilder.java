@@ -121,10 +121,10 @@ public class PropertiesBuilder {
                     case POLYGON:
                         item.put(Properties.JSON_KEY_GEOMETRY_INDEX, geometryIndex++);
                 }
-            }
 
-            if (geometry instanceof Polygon polygon && polygon.isReversed()) {
-                item.put(Properties.JSON_KEY_IS_REVERSED, true);
+                if (geometry instanceof Polygon polygon && polygon.isReversed()) {
+                    item.put(Properties.JSON_KEY_IS_REVERSED, true);
+                }
             }
 
             return children.size();
