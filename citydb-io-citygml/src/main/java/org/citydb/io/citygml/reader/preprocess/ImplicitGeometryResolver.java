@@ -51,7 +51,8 @@ public class ImplicitGeometryResolver {
     }
 
     public boolean hasImplicitGeometries() {
-        return !implicitGeometries.isEmpty();
+        // in contrast to the implicit geometries, the envelopes are kept after the conversion
+        return !envelopes.isEmpty();
     }
 
     Collection<ImplicitGeometry> getImplicitGeometries() {

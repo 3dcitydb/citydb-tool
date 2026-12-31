@@ -15,8 +15,7 @@ import org.citydb.model.geometry.Coordinate;
 import org.citydb.model.geometry.Envelope;
 import org.citygml4j.core.model.ade.ADEProperty;
 import org.citygml4j.core.model.core.AbstractFeature;
-import org.citygml4j.core.model.core.ImplicitGeometry;
-import org.citygml4j.core.visitor.ObjectWalker;
+import org.citygml4j.core.model.core.ImplicitGeometryProperty;
 import org.xmlobjects.gml.model.feature.BoundingShape;
 import org.xmlobjects.gml.model.geometry.DirectPosition;
 import org.xmlobjects.gml.util.EnvelopeOptions;
@@ -37,18 +36,17 @@ public abstract class AbstractFeatureAdapter<T extends AbstractFeature> extends 
             source.computeEnvelope(EnvelopeOptions.defaults().setEnvelopeOnFeatures(true));
         }
 
-        // make sure implicit geometries are included in envelope
-        if (!computeEnvelope || helper.hasImplicitGeometries()) {
-            source.accept(new ObjectWalker() {
-                @Override
-                public void visit(ImplicitGeometry implicitGeometry) {
-                    source.getBoundedBy().getEnvelope().include(helper.computeEnvelope(implicitGeometry));
-                }
-            });
-        }
-
         if (source.getBoundedBy() != null
                 && source.getBoundedBy().isSetEnvelope()) {
+            // make sure implicit geometries are included in envelope
+            if (helper.hasImplicitGeometries()) {
+                for (ImplicitGeometryProperty property : source.getGeometryInfo(true).getImplicitGeometries()) {
+                    if (property.getObject() != null) {
+                        source.getBoundedBy().getEnvelope().include(helper.computeEnvelope(property.getObject()));
+                    }
+                }
+            }
+
             List<Double> coordinates = source.getBoundedBy().getEnvelope().toCoordinateList3D();
             if (!coordinates.isEmpty()) {
                 target.setEnvelope(Envelope.empty()

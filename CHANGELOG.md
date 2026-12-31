@@ -34,6 +34,8 @@
 - Fixed geometries or entire features being lost during import and export with `--use-lod4-as-lod3`.
 - Fixed the `--lod` option importing city object groups with wrong members and unused materials and textures.
 - Fixed referenced geometries and global appearances of city object groups being lost during import.
+- Fixed imported envelopes being too small for features with implicit geometries.
+- Fixed CityGML 3.0 imports failing or assigning wrong object IDs if features reference each other.
 - Fixed polygons with reversed orientation being exported with the wrong orientation, and their texture coordinates
   being imported in the wrong order.
 - Fixed the `--transform` option being ignored by the `--bbox` filter of imports and for the extent of exported files.
