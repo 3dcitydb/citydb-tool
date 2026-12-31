@@ -35,6 +35,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 
 public class CityGMLPreprocessor {
+    private static final String FEATURE_ID = "featureId";
     private final PersistentMapStore store;
     private final GlobalAppearanceConverter appearanceConverter;
     private final ImplicitGeometryResolver implicitGeometryResolver;
@@ -134,6 +135,7 @@ public class CityGMLPreprocessor {
             try (CityGMLReader reader = factory.createReader(file, inputFactory)) {
                 List<Appearance> appearances = Collections.synchronizedList(new ArrayList<>());
                 int featureId = 0;
+                int globalId = 0;
 
                 while (shouldRun && reader.hasNext()) {
                     CityGMLChunk chunk = reader.nextChunk();
@@ -142,7 +144,10 @@ public class CityGMLPreprocessor {
                     if ((!"Appearance".equals(name.getLocalPart())
                             && !"CityObjectGroup".equals(name.getLocalPart()))
                             || !CityGMLModules.isCityGMLNamespace(name.getNamespaceURI())) {
-                        chunk.getLocalProperties().set("featureId", featureId++);
+                        chunk.getLocalProperties().set(FEATURE_ID, featureId++);
+                    } else {
+                        // not counted when the features are read again
+                        chunk.getLocalProperties().set(FEATURE_ID, --globalId);
                     }
 
                     countLatch.increment();
@@ -151,12 +156,14 @@ public class CityGMLPreprocessor {
                             AbstractFeature feature = chunk.build();
                             if (feature instanceof Appearance appearance) {
                                 appearances.add(appearance);
-                            } else if (feature instanceof CityObjectGroup group) {
-                                cityObjectGroups.add(group);
                             } else {
+                                int id = (int) chunk.getLocalProperties().get(FEATURE_ID);
                                 implicitGeometryResolver.collectImplicitGeometries(feature);
-                                globalReferenceResolver.processGeometryReferences(feature,
-                                        (int) chunk.getLocalProperties().get("featureId"));
+                                globalReferenceResolver.processGeometryReferences(feature, id);
+                                if (feature instanceof CityObjectGroup group) {
+                                    group.getLocalProperties().set(FEATURE_ID, id);
+                                    cityObjectGroups.add(group);
+                                }
                             }
                         } catch (Throwable e) {
                             shouldRun = false;
@@ -221,6 +228,12 @@ public class CityGMLPreprocessor {
                 }
             }
 
+            for (CityObjectGroup group : cityObjectGroups) {
+                if (shouldRun) {
+                    preprocess(group, (int) group.getLocalProperties().get(FEATURE_ID));
+                }
+            }
+
             if (exception != null) {
                 throw exception;
             }
@@ -232,10 +245,12 @@ public class CityGMLPreprocessor {
     }
 
     public boolean process(AbstractFeature feature, int featureId) {
-        if (!shouldRun) {
-            return false;
-        }
+        return shouldRun
+                && preprocess(feature, featureId)
+                && (lodFilter == null || lodFilter.filter(feature));
+    }
 
+    private boolean preprocess(AbstractFeature feature, int featureId) {
         implicitGeometryResolver.removeTemplateGeometries(feature);
         appearanceConverter.convertGlobalAppearance(feature);
         referenceResolver.resolveReferences(feature);
@@ -244,8 +259,7 @@ public class CityGMLPreprocessor {
             crossLodResolver.resolveCrossLodReferences(feature);
         }
 
-        return propertiesProcessor.process(feature)
-                && (lodFilter == null || lodFilter.filter(feature));
+        return propertiesProcessor.process(feature);
     }
 
     public void postprocess() {

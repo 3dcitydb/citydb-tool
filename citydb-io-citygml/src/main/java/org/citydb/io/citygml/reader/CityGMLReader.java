@@ -133,7 +133,8 @@ public class CityGMLReader extends FeatureReader {
                 service.execute(() -> {
                     try {
                         AbstractFeature feature = chunk.build();
-                        if (preprocessor.process(feature, (int) chunk.getLocalProperties().get("featureId"))) {
+                        if (!(feature instanceof CityObjectGroup)
+                                && preprocessor.process(feature, (int) chunk.getLocalProperties().get("featureId"))) {
                             process(feature, consumer, helpers.get());
                         }
                     } catch (Throwable e) {
