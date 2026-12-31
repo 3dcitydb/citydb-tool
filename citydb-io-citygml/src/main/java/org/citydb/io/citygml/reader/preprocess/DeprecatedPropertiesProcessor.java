@@ -64,7 +64,6 @@ import java.util.List;
 
 public class DeprecatedPropertiesProcessor {
     private final Copier copier;
-    private final DeprecatedPropertiesWalker deprecatedPropertiesWalker = new DeprecatedPropertiesWalker();
     private final LodFilter lod3Filter = createLodFilter(3);
     private final LodFilter lod4Filter = createLodFilter(4);
 
@@ -123,7 +122,10 @@ public class DeprecatedPropertiesProcessor {
             }
         }
 
-        feature.accept(deprecatedPropertiesWalker);
+        if (useLod4AsLod3 || mapLod0RoofEdge || mapLod1MultiSurfaces) {
+            feature.accept(new DeprecatedPropertiesWalker());
+        }
+
         return !useLod4AsLod3 || lod4Filter.filter(feature);
     }
 

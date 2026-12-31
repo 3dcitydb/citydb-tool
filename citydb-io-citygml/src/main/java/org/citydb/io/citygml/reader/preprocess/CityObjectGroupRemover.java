@@ -21,7 +21,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 public class CityObjectGroupRemover {
     private final ConcurrentLinkedQueue<CityObjectGroup> groups;
     private final Set<String> removedIds;
-    private final MemberProcessor memberProcessor = new MemberProcessor();
 
     CityObjectGroupRemover(ConcurrentLinkedQueue<CityObjectGroup> groups, PersistentMapStore store) {
         this.groups = groups;
@@ -37,7 +36,7 @@ public class CityObjectGroupRemover {
     }
 
     public void removeMembers(AbstractFeature feature) {
-        feature.accept(memberProcessor);
+        feature.accept(new MemberProcessor());
     }
 
     public void postprocess() {
