@@ -110,6 +110,7 @@ public class InputFiles {
 
     public List<InputFile> find() throws IOException {
         List<InputFile> inputFiles = new ArrayList<>();
+        Set<Path> usedFiles = new HashSet<>();
         String defaultPattern = !extensions.isEmpty()
                 ? "regex:(?i).*\\.((" + String.join(")|(", extensions) + ")|(zip)|(gz)|(gzip))$"
                 : "regex:.*";
@@ -120,7 +121,7 @@ public class InputFiles {
             Path path = Paths.get(elements.pop());
 
             if (elements.isEmpty() && Files.isRegularFile(path)) {
-                detect(path, inputFiles, defaultPattern, true);
+                detect(path, inputFiles, usedFiles, defaultPattern, true);
             } else {
                 // construct a pattern from the path and the truncated elements
                 String pattern = !elements.isEmpty()
@@ -138,7 +139,7 @@ public class InputFiles {
                                         && matcher.matches(file.toAbsolutePath().normalize())
                                         && (filter == null || filter.test(file))) {
                                     if (Files.isReadable(file)) {
-                                        detect(file, inputFiles, defaultPattern, false);
+                                        detect(file, inputFiles, usedFiles, defaultPattern, false);
                                     } else {
                                         logger.warn("Skipping {} (not readable).", file);
                                     }
@@ -205,7 +206,14 @@ public class InputFiles {
         return elements;
     }
 
-    private void detect(Path file, List<InputFile> inputFiles, String pattern, boolean force) {
+    private void detect(Path file, List<InputFile> inputFiles, Set<Path> usedFiles, String pattern, boolean force) {
+        Path key = file.toAbsolutePath().normalize();
+        if (usedFiles.contains(key)) {
+            logger.info("Using input file {} only once although it was found multiple times.", key);
+            return;
+        }
+
+        int size = inputFiles.size();
         MediaType mediaType = getMediaType(file);
         if (mediaType.equals(MediaType.APPLICATION_ZIP)) {
             processZip(file, inputFiles, pattern);
@@ -213,6 +221,11 @@ public class InputFiles {
             processGzip(file, inputFiles);
         } else if (force || isSupportedMediaType(mediaType)) {
             inputFiles.add(new RegularInputFile(file, mediaType));
+        }
+
+        // a file skipped by a glob pattern can still be given explicitly
+        if (inputFiles.size() > size) {
+            usedFiles.add(key);
         }
     }
 

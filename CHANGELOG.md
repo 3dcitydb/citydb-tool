@@ -22,6 +22,7 @@
 - The `--id` option of the `import` commands no longer discards the other filter options of a configuration file but is
   combined with them.
 - Input files found in a directory, with a glob pattern or in a ZIP file are now processed in alphabetical order.
+- Input files that are given or found multiple times are now processed only once.
 
 ### Fixed
 - Fixed filters with quoted property names, such as names with spaces, hyphens or backslashes, and `S_DWITHIN` and

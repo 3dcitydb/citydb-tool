@@ -5,8 +5,11 @@
 
 package org.citydb.io;
 
+import org.apache.tika.mime.MediaType;
 import org.citydb.core.file.InputFile;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
@@ -52,6 +55,46 @@ class InputFilesTest {
         assertEquals(List.of("a.json", "b.json", "c.json"), find("data.zip"));
     }
 
+    @Test
+    void usesRepeatedFilesOnlyOnce() throws Exception {
+        for (String name : List.of("a.json", "b.json")) {
+            Files.writeString(directory.resolve(name), "{}");
+        }
+
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(directory.resolve("data.zip")))) {
+            for (String name : List.of("a.json", "c.json")) {
+                zip.putNextEntry(new ZipEntry(name));
+                zip.write("{}".getBytes());
+                zip.closeEntry();
+            }
+        }
+
+        assertEquals(List.of("b.json", "a.json"), find("b.json", "*.json", "./a.json"));
+        assertEquals(List.of("a.json", "c.json", "a.json", "b.json"), find("data.zip", "data.zip", "*.json"));
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void ignoresTheCaseOfRepeatedFiles() throws Exception {
+        Files.writeString(directory.resolve("b.json"), "{}");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(directory.resolve("data.zip")))) {
+            zip.putNextEntry(new ZipEntry("a.json"));
+            zip.closeEntry();
+        }
+
+        assertEquals(List.of("b.json", "a.json"), find("b.json", "B.json", "data.zip", "DATA.zip"));
+    }
+
+    @Test
+    void usesFilesSkippedByAGlobPatternIfGivenExplicitly() throws Exception {
+        Files.writeString(directory.resolve("a.txt"), "text");
+        InputFiles inputFiles = InputFiles.of("*.txt", "a.txt", "a.txt")
+                .withMediaType(MediaType.APPLICATION_XML)
+                .withBaseDirectory(directory);
+
+        assertEquals(1, inputFiles.find().size());
+    }
+
     private List<String> find(String... files) throws IOException {
         List<String> names = new ArrayList<>();
         for (InputFile file : InputFiles.of(files)
@@ -59,6 +102,7 @@ class InputFilesTest {
                 .withBaseDirectory(directory)
                 .find()) {
             names.add(Path.of(file.getContentFile()).getFileName().toString());
+            file.openStream().close();
             file.close();
         }
 
