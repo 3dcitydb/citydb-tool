@@ -32,7 +32,7 @@
 - Fixed surface data and texture coordinates being lost during import, mainly from global appearances.
 - Fixed attributes nested more than two levels deep being assigned to the wrong parent during import.
 - Fixed geometries or entire features being lost during import and export with `--use-lod4-as-lod3`.
-- Fixed city object groups being imported with wrong members when using the `--lod` option.
+- Fixed the `--lod` option importing city object groups with wrong members and unused materials and textures.
 - Fixed referenced geometries and global appearances of city object groups being lost during import.
 - Fixed polygons with reversed orientation being exported with the wrong orientation, and their texture coordinates
   being imported in the wrong order.

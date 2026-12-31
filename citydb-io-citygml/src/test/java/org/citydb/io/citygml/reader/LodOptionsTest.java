@@ -13,12 +13,14 @@ import org.citydb.io.citygml.CityJSONAdapter;
 import org.citydb.io.citygml.reader.options.*;
 import org.citydb.io.reader.FeatureReader;
 import org.citydb.io.reader.ReadOptions;
+import org.citydb.model.appearance.X3DMaterial;
 import org.citydb.model.feature.Feature;
 import org.citydb.model.geometry.Geometry;
 import org.citydb.model.geometry.SurfaceCollection;
 import org.citydb.model.property.FeatureProperty;
 import org.citydb.model.property.GeometryProperty;
 import org.citydb.model.property.ImplicitGeometryProperty;
+import org.citydb.model.walker.ModelWalker;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -196,6 +198,13 @@ public class LodOptionsTest {
     }
 
     @Test
+    void materialsOfRemovedSolidsAreRemoved() throws Exception {
+        assertEquals(List.of("LOD1", "LOD2"), readMaterials(null));
+        assertEquals(List.of("LOD1"), readMaterials(new LodOptions().withLod(1)));
+        assertEquals(List.of("LOD2"), readMaterials(new LodOptions().withLod(2)));
+    }
+
+    @Test
     void cityGMLForIntegration() throws Exception {
         // like cityGMLKeepLod, but B is returned although it has no LoD 2 geometry left
         assertEquals(List.of(
@@ -341,6 +350,67 @@ public class LodOptionsTest {
                   </core:cityObjectMember>
                 </core:CityModel>
                 """.formatted(geometries), lodOptions);
+    }
+
+    private List<String> readMaterials(LodOptions lodOptions) throws Exception {
+        StringBuilder materials = new StringBuilder();
+        StringBuilder solids = new StringBuilder();
+        for (int lod = 1; lod <= 2; lod++) {
+            materials.append("""
+                    <app:surfaceDataMember>
+                      <app:X3DMaterial gml:id="LOD%1$d">
+                        <app:target>#S%1$d</app:target>
+                      </app:X3DMaterial>
+                    </app:surfaceDataMember>
+                    """.formatted(lod));
+            solids.append("""
+                    <bldg:lod%1$dSolid>
+                      <gml:Solid gml:id="S%1$d" srsDimension="3">
+                        <gml:exterior>
+                          <gml:CompositeSurface>
+                            <gml:surfaceMember>
+                              <gml:Polygon>
+                                <gml:exterior>
+                                  <gml:LinearRing>
+                                    <gml:posList>0 0 0 1 0 0 1 1 0 0 1 0 0 0 0</gml:posList>
+                                  </gml:LinearRing>
+                                </gml:exterior>
+                              </gml:Polygon>
+                            </gml:surfaceMember>
+                          </gml:CompositeSurface>
+                        </gml:exterior>
+                      </gml:Solid>
+                    </bldg:lod%1$dSolid>
+                    """.formatted(lod));
+        }
+
+        List<String> ids = new ArrayList<>();
+        read(new CityGMLAdapter(), "test.gml", """
+                <core:CityModel xmlns:core="http://www.opengis.net/citygml/2.0"
+                                xmlns:bldg="http://www.opengis.net/citygml/building/2.0"
+                                xmlns:app="http://www.opengis.net/citygml/appearance/2.0"
+                                xmlns:gml="http://www.opengis.net/gml">
+                  <core:cityObjectMember>
+                    <bldg:Building gml:id="A">
+                      <app:appearance>
+                        <app:Appearance>%s</app:Appearance>
+                      </app:appearance>
+                      %s
+                    </bldg:Building>
+                  </core:cityObjectMember>
+                </core:CityModel>
+                """.formatted(materials, solids),
+                new CityGMLFormatOptions().setLodOptions(lodOptions),
+                feature -> feature.accept(new ModelWalker() {
+                    @Override
+                    public void visit(X3DMaterial material) {
+                        assertTrue(material.hasTargets());
+                        ids.add(material.getObjectId().orElseThrow());
+                    }
+                }));
+
+        Collections.sort(ids);
+        return ids;
     }
 
     private LodOptions integrationOptions(int lod) {

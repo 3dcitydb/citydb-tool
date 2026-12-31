@@ -14,8 +14,6 @@ import org.xmlobjects.gml.model.GMLObject;
 import org.xmlobjects.gml.model.base.AbstractAssociation;
 import org.xmlobjects.gml.model.geometry.AbstractGeometry;
 import org.xmlobjects.gml.model.geometry.GeometryProperty;
-import org.xmlobjects.gml.model.geometry.aggregates.MultiSurface;
-import org.xmlobjects.gml.model.geometry.primitives.AbstractSurface;
 import org.xmlobjects.gml.util.id.DefaultIdCreator;
 
 import java.util.List;
@@ -85,15 +83,9 @@ public class GeometryCopier {
         }
 
         @Override
-        public void visit(AbstractSurface surface) {
-            process(surface);
-            super.visit(surface);
-        }
-
-        @Override
-        public void visit(MultiSurface multiSurface) {
-            process(multiSurface);
-            super.visit(multiSurface);
+        public void visit(AbstractGeometry geometry) {
+            process(geometry);
+            super.visit(geometry);
         }
 
         private void process(AbstractGeometry geometry) {

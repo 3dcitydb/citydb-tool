@@ -14,8 +14,6 @@ import org.xmlobjects.gml.model.base.AbstractInlineOrByReferenceProperty;
 import org.xmlobjects.gml.model.feature.FeatureProperty;
 import org.xmlobjects.gml.model.geometry.AbstractGeometry;
 import org.xmlobjects.gml.model.geometry.GeometryProperty;
-import org.xmlobjects.gml.model.geometry.aggregates.MultiSurface;
-import org.xmlobjects.gml.model.geometry.primitives.AbstractSurface;
 
 import java.util.*;
 
@@ -84,15 +82,9 @@ public class AppearanceRemover {
         }
 
         @Override
-        public void visit(AbstractSurface surface) {
-            process(surface);
-            super.visit(surface);
-        }
-
-        @Override
-        public void visit(MultiSurface multiSurface) {
-            process(multiSurface);
-            super.visit(multiSurface);
+        public void visit(AbstractGeometry geometry) {
+            process(geometry);
+            super.visit(geometry);
         }
 
         private void process(AbstractGeometry geometry) {
@@ -161,15 +153,9 @@ public class AppearanceRemover {
         }
 
         @Override
-        public void visit(AbstractSurface surface) {
-            add(surface);
-            super.visit(surface);
-        }
-
-        @Override
-        public void visit(MultiSurface multiSurface) {
-            add(multiSurface);
-            super.visit(multiSurface);
+        public void visit(AbstractGeometry geometry) {
+            add(geometry);
+            super.visit(geometry);
         }
 
         private void add(AbstractGeometry geometry) {
