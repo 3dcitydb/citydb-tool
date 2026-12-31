@@ -141,14 +141,11 @@ public class CityGMLPreprocessor {
                     CityGMLChunk chunk = reader.nextChunk();
 
                     QName name = chunk.getFirstElement();
-                    if ((!"Appearance".equals(name.getLocalPart())
-                            && !"CityObjectGroup".equals(name.getLocalPart()))
-                            || !CityGMLModules.isCityGMLNamespace(name.getNamespaceURI())) {
-                        chunk.getLocalProperties().set(FEATURE_ID, featureId++);
-                    } else {
-                        // not counted when the features are read again
-                        chunk.getLocalProperties().set(FEATURE_ID, --globalId);
-                    }
+                    boolean isGlobal = ("Appearance".equals(name.getLocalPart())
+                            || "CityObjectGroup".equals(name.getLocalPart()))
+                            && CityGMLModules.isCityGMLNamespace(name.getNamespaceURI());
+                    // global objects are not counted when the features are read again
+                    int id = isGlobal ? --globalId : featureId++;
 
                     countLatch.increment();
                     service.execute(() -> {
@@ -157,7 +154,6 @@ public class CityGMLPreprocessor {
                             if (feature instanceof Appearance appearance) {
                                 appearances.add(appearance);
                             } else {
-                                int id = (int) chunk.getLocalProperties().get(FEATURE_ID);
                                 implicitGeometryResolver.collectImplicitGeometries(feature);
                                 globalReferenceResolver.processGeometryReferences(feature, id);
                                 if (feature instanceof CityObjectGroup group) {

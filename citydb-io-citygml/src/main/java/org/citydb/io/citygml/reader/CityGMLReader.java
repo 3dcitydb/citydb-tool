@@ -127,14 +127,14 @@ public class CityGMLReader extends FeatureReader {
 
             while (shouldRun && reader.hasNext()) {
                 CityGMLChunk chunk = reader.nextChunk();
-                chunk.getLocalProperties().set("featureId", featureId++);
+                int id = featureId++;
 
                 countLatch.increment();
                 service.execute(() -> {
                     try {
                         AbstractFeature feature = chunk.build();
                         if (!(feature instanceof CityObjectGroup)
-                                && preprocessor.process(feature, (int) chunk.getLocalProperties().get("featureId"))) {
+                                && preprocessor.process(feature, id)) {
                             process(feature, consumer, helpers.get());
                         }
                     } catch (Throwable e) {
