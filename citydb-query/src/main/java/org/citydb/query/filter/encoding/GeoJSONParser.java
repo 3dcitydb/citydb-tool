@@ -147,6 +147,10 @@ public class GeoJSONParser {
     }
 
     private List<Coordinate> readCoordinates(ArrayNode array) throws FilterParseException {
+        if (array.isEmpty()) {
+            throw new FilterParseException("Found empty coordinates array.");
+        }
+
         List<Coordinate> coordinates = new ArrayList<>(array.size());
         for (JsonNode element : array) {
             if (element instanceof ArrayNode coordinate) {
