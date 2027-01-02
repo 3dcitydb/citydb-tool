@@ -45,7 +45,7 @@
 - Fixed tiled exports with missing features, empty output or errors in several cases, for example for coordinate
   reference systems with north as the first axis.
 - Fixed misplaced implicit geometries in exports with another CRS than that of the database.
-- Fixed missing deprecated geometries, such as `lod4Geometry`, in CityGML 2.0 and 1.0 exports.
+- Fixed room heights, relief points and deprecated geometries, such as `lod4Geometry`, being lost in CityGML exports.
 - Fixed CityJSON exports rounding coordinates in degrees to 3 decimal places by default.
 - Fixed missing reference systems in CityJSON exports.
 - Fixed template geometries being lost or written with the wrong LoD in CityJSON exports.

@@ -53,7 +53,7 @@ public class MassPointReliefAdapter extends AbstractReliefComponentAdapter<MassP
         super.serialize(source, target, helper);
 
         GeometryProperty reliefPoints = source.getGeometries()
-                .getFirst(Name.of("reliefPoints", Namespaces.CORE))
+                .getFirst(Name.of("reliefPoints", Namespaces.RELIEF))
                 .orElse(null);
         if (reliefPoints != null) {
             target.setReliefPoints(helper.getGeometryProperty(reliefPoints, MultiPointPropertyAdapter.class));

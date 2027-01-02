@@ -47,25 +47,25 @@ public class RoomHeightAdapter implements ModelBuilder<RoomHeight, Attribute>, M
     @Override
     public void serialize(Attribute source, RoomHeight target, ModelSerializerHelper helper) throws ModelSerializeException {
         Attribute value = source.getProperties()
-                .getFirst(Name.of("value", Namespaces.CONSTRUCTION), Attribute.class)
+                .getFirst(Name.of("value", Namespaces.BUILDING), Attribute.class)
                 .orElse(null);
         if (value != null) {
             target.setValue(helper.getAttribute(value, LengthAdapter.class));
         }
 
-        source.getProperties().getFirst(Name.of("status", Namespaces.CONSTRUCTION), Attribute.class)
+        source.getProperties().getFirst(Name.of("status", Namespaces.BUILDING), Attribute.class)
                 .flatMap(Attribute::getStringValue)
                 .ifPresent(status -> target.setStatus(HeightStatusValue.fromValue(status)));
 
         Attribute lowReference = source.getProperties()
-                .getFirst(Name.of("lowReference", Namespaces.CONSTRUCTION), Attribute.class)
+                .getFirst(Name.of("lowReference", Namespaces.BUILDING), Attribute.class)
                 .orElse(null);
         if (lowReference != null) {
             target.setLowReference(helper.getAttribute(lowReference, CodeAdapter.class));
         }
 
         Attribute highReference = source.getProperties()
-                .getFirst(Name.of("highReference", Namespaces.CONSTRUCTION), Attribute.class)
+                .getFirst(Name.of("highReference", Namespaces.BUILDING), Attribute.class)
                 .orElse(null);
         if (highReference != null) {
             target.setHighReference(helper.getAttribute(highReference, CodeAdapter.class));
