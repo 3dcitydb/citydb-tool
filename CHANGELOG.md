@@ -46,7 +46,8 @@
 - Fixed tiled exports with missing features, empty output or errors in several cases, for example for coordinate
   reference systems with north as the first axis.
 - Fixed misplaced implicit geometries in exports with another CRS than that of the database.
-- Fixed room heights, relief points, some generic attributes and deprecated geometries being lost in CityGML exports.
+- Fixed room heights, relief points, house numbers without a street, some generic attributes and deprecated geometries
+  being lost in exports.
 - Fixed estimated heights being written as `measuredHeight` in CityGML 2.0 and 1.0 exports.
 - Fixed CityJSON exports rounding coordinates in degrees to 3 decimal places by default.
 - Fixed missing reference systems in CityJSON exports.

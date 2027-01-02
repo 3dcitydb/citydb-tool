@@ -39,7 +39,10 @@ public class QualifiedAreaAdapter implements ModelBuilder<QualifiedArea, Attribu
 
     @Override
     public void serialize(Attribute source, QualifiedArea target, ModelSerializerHelper helper) throws ModelSerializeException {
-        target.setArea(helper.getAttribute(source, AreaAdapter.class));
+        if (source.getDoubleValue().isPresent()) {
+            target.setArea(helper.getAttribute(source, AreaAdapter.class));
+        }
+
         target.setTypeOfArea(helper.getAttribute(source, CodeAdapter.class));
     }
 }

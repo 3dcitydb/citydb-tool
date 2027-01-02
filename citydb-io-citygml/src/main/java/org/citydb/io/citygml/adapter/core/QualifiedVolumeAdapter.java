@@ -39,7 +39,10 @@ public class QualifiedVolumeAdapter implements ModelBuilder<QualifiedVolume, Att
 
     @Override
     public void serialize(Attribute source, QualifiedVolume target, ModelSerializerHelper helper) throws ModelSerializeException {
-        target.setVolume(helper.getAttribute(source, VolumeAdapter.class));
+        if (source.getDoubleValue().isPresent()) {
+            target.setVolume(helper.getAttribute(source, VolumeAdapter.class));
+        }
+
         target.setTypeOfVolume(helper.getAttribute(source, CodeAdapter.class));
     }
 }

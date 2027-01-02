@@ -39,11 +39,14 @@ public class AddressSerializer {
                 || freeText != null) {
             address = new org.xmlobjects.xal.model.Address();
 
-            if (street != null) {
+            if (street != null || houseNumber != null) {
                 Thoroughfare thoroughfare = new Thoroughfare();
                 thoroughfare.setType("Street");
-                ThoroughfareName name = new ThoroughfareName(street, ThoroughfareNameType.NAME_AND_TYPE);
-                thoroughfare.getNameElementOrNumber().add(new ThoroughfareNameOrNumber(name));
+
+                if (street != null) {
+                    ThoroughfareName name = new ThoroughfareName(street, ThoroughfareNameType.NAME_AND_TYPE);
+                    thoroughfare.getNameElementOrNumber().add(new ThoroughfareNameOrNumber(name));
+                }
 
                 if (houseNumber != null) {
                     Identifier identifier = new Identifier(houseNumber, IdentifierElementType.NUMBER);
