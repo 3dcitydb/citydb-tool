@@ -34,6 +34,7 @@
 - Fixed geometries or entire features being lost during import and export with `--use-lod4-as-lod3`.
 - Fixed the `--lod` option importing city object groups with wrong members and unused materials and textures.
 - Fixed referenced geometries and global appearances of city object groups being lost during import.
+- Fixed attributes being lost in CityJSON imports, for example if they have several values or a unit.
 - Fixed imported envelopes being too small for features with implicit geometries.
 - Fixed CityGML 3.0 imports failing or assigning wrong object IDs if features reference each other.
 - Fixed polygons with reversed orientation being exported with the wrong orientation, and their texture coordinates
@@ -45,7 +46,8 @@
 - Fixed tiled exports with missing features, empty output or errors in several cases, for example for coordinate
   reference systems with north as the first axis.
 - Fixed misplaced implicit geometries in exports with another CRS than that of the database.
-- Fixed room heights, relief points and deprecated geometries, such as `lod4Geometry`, being lost in CityGML exports.
+- Fixed room heights, relief points, some generic attributes and deprecated geometries being lost in CityGML exports.
+- Fixed estimated heights being written as `measuredHeight` in CityGML 2.0 and 1.0 exports.
 - Fixed CityJSON exports rounding coordinates in degrees to 3 decimal places by default.
 - Fixed missing reference systems in CityJSON exports.
 - Fixed template geometries being lost or written with the wrong LoD in CityJSON exports.
